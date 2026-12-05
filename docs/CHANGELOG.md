@@ -3,6 +3,10 @@
 Every change to fzbackups, newest first.
 Português: [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)
 
+## [1.0.3] - 2026-12-05
+
+- Google Drive: each backup now goes up as one whole file in a single request, from a local temporary copy, instead of a stream in blocks. Measured on a real 1.3 GB backup: written, read back and verified by sha256.
+
 ## [1.0.2] - 2026-12-05
 
 - Google Drive: large backups go up in 128 MB blocks and each request is retried up to 40 times, so a backup of several gigabytes gets through when Google answers "quota exceeded".

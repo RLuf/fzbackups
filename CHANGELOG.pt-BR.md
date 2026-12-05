@@ -3,6 +3,10 @@
 Todas as mudanças do fzbackups, da mais nova para a mais antiga.
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## [1.0.3] - 2026-12-05
+
+- Google Drive: cada backup agora sobe como um arquivo inteiro num pedido só, a partir de uma cópia temporária local, em vez de um fluxo em blocos. Medido num backup real de 1,3 GB: gravado, lido de volta e conferido por sha256.
+
 ## [1.0.2] - 2026-12-05
 
 - Google Drive: backups grandes sobem em blocos de 128 MB e cada pedido é repetido até 40 vezes, para um backup de vários gigabytes passar quando o Google responde "cota excedida".
