@@ -9,7 +9,7 @@
 # The whole script is wrapped in functions and only the last line runs it, so
 # a download cut in the middle of `curl ... | bash` never executes half a file.
 
-FZB_VERSION="1.0.1"
+FZB_VERSION="1.0.2"
 FZB_REPO="RLuf/fzbackups"
 FZB_URL="${FZB_URL:-https://rluf.github.io/fzbackups}"
 FZB_RAW="https://raw.githubusercontent.com/${FZB_REPO}/main"
@@ -330,13 +330,15 @@ weekly_threshold() {
 
 # -------------------------------------------------------------- destination --
 # Two backends: "fs" (a folder: local, sshfs, cifs, manual) and "rclone" (Google Drive).
-RCLONE() { rclone --config "$SEC/rclone.conf" "$@"; }
+# Google answers "quota exceeded" now and then: insist, and send big blocks so a
+# backup takes few requests.
+RCLONE() { rclone --config "$SEC/rclone.conf" --low-level-retries 40 --retries 5 "$@"; }
 dest_backend() { [[ "${CFG[DESTINO_TIPO]}" == gdrive ]] && echo rclone || echo fs; }
 dest_base() {
     if [[ "$(dest_backend)" == rclone ]]; then echo "${CFG[DESTINO_REMOTO]%/}/$HOST"; else echo "${CFG[DESTINO]%/}/$HOST"; fi
 }
 d_mkdir() { if [[ "$(dest_backend)" == rclone ]]; then RCLONE mkdir "$(dest_base)"; else mkdir -p "$(dest_base)"; fi; }
-d_put()   { if [[ "$(dest_backend)" == rclone ]]; then RCLONE rcat "$(dest_base)/$1"; else cat >"$(dest_base)/$1"; fi; }
+d_put()   { if [[ "$(dest_backend)" == rclone ]]; then RCLONE rcat --drive-chunk-size 128M "$(dest_base)/$1"; else cat >"$(dest_base)/$1"; fi; }
 d_cat()   { if [[ "$(dest_backend)" == rclone ]]; then RCLONE cat "$(dest_base)/$1"; else cat "$(dest_base)/$1"; fi; }
 d_cat_direct() { # bypass the page cache when the filesystem allows it
     if [[ "$(dest_backend)" == rclone ]]; then RCLONE cat "$(dest_base)/$1"

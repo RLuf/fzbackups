@@ -3,6 +3,10 @@
 Todas as mudanças do fzbackups, da mais nova para a mais antiga.
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## [1.0.2] - 2026-12-05
+
+- Google Drive: backups grandes sobem em blocos de 128 MB e cada pedido é repetido até 40 vezes, para um backup de vários gigabytes passar quando o Google responde "cota excedida".
+
 ## [1.0.1] - 2026-12-05
 
 - Restauração e execução mais seguras, depois de uma revisão completa do código.

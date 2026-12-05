@@ -3,6 +3,10 @@
 Every change to fzbackups, newest first.
 Português: [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)
 
+## [1.0.2] - 2026-12-05
+
+- Google Drive: large backups go up in 128 MB blocks and each request is retried up to 40 times, so a backup of several gigabytes gets through when Google answers "quota exceeded".
+
 ## [1.0.1] - 2026-12-05
 
 - Safer restores and safer runs, after a full code review.
