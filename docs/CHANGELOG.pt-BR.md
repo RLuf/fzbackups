@@ -3,6 +3,11 @@
 Todas as mudanças do fzbackups, da mais nova para a mais antiga.
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## [1.0.4] - 2026-12-05
+
+- Google Drive: o login novo não mostra mais na tela os dados do login que acabou de ser salvo. Aparecem só o aviso e o endereço para autorizar no navegador.
+- Login novo conferido de ponta a ponta: autorização no navegador, pasta montada, backup completo e incremental gravados e conferidos, restauração igual à origem.
+
 ## [1.0.3] - 2026-12-05
 
 - Google Drive: cada backup agora sobe como um arquivo inteiro num pedido só, a partir de uma cópia temporária local, em vez de um fluxo em blocos. Medido num backup real de 1,3 GB: gravado, lido de volta e conferido por sha256.

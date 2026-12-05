@@ -9,7 +9,7 @@
 # The whole script is wrapped in functions and only the last line runs it, so
 # a download cut in the middle of `curl ... | bash` never executes half a file.
 
-FZB_VERSION="1.0.3"
+FZB_VERSION="1.0.4"
 FZB_REPO="RLuf/fzbackups"
 FZB_URL="${FZB_URL:-https://rluf.github.io/fzbackups}"
 FZB_RAW="https://raw.githubusercontent.com/${FZB_REPO}/main"
@@ -1045,7 +1045,8 @@ setup_gdrive() { # args: folder reuse(file:remote|"") tokenfile client-id client
     elif ! grep -q '^\[fzbackups\]' "$rc" 2>/dev/null; then
         info "$(M 'Vou abrir o login do Google no navegador. Autorize uma vez; fica salvo.' 'The Google login will open in the browser. Authorize once; it is saved.')"
         info "$(M 'Sem navegador nesta máquina: em outra com rclone rode  rclone authorize "drive"  e depois aqui  fzbackups dest --tipo gdrive --token ARQUIVO' 'No browser on this machine: on another one with rclone run  rclone authorize "drive"  and then here  fzbackups dest --tipo gdrive --token FILE')"
-        RCLONE config create fzbackups drive scope=drive.file "${own[@]}" </dev/tty >/dev/tty 2>&1 || RCLONE config create fzbackups drive scope=drive.file "${own[@]}" || return 1
+        # rclone prints the saved login (token included) on stdout: never show it.
+        RCLONE config create fzbackups drive scope=drive.file "${own[@]}" >/dev/null || return 1
     fi
     chmod 600 "$rc"
     RCLONE mkdir "fzbackups:$folder" || { err "$(M 'O Google Drive não respondeu com este login.' 'Google Drive did not answer with this login.')"; return 1; }
