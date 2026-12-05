@@ -3,6 +3,11 @@
 Every change to fzbackups, newest first.
 Português: [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)
 
+## [1.0.6] - 2026-12-05
+
+- Google Drive: if a backup is interrupted during the upload (Ctrl-C, shutdown, service stop), the temporary copy is deleted right away. Anything left by an interrupted run is cleaned at the start of the next run.
+- Google Drive: a login abandoned half-way no longer blocks the next login; fzbackups notices the incomplete login and asks for the authorization again.
+
 ## [1.0.5] - 2026-12-05
 
 - Check after writing: reading the backup back now works on any filesystem. Before, on disks that accept opening the file in direct mode but refuse the read, the backup was written correctly and reported as failed.

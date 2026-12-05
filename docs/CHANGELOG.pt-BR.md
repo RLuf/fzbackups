@@ -3,6 +3,11 @@
 Todas as mudanças do fzbackups, da mais nova para a mais antiga.
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## [1.0.6] - 2026-12-05
+
+- Google Drive: se o backup é interrompido durante o envio (Ctrl-C, desligamento, parada do serviço), a cópia temporária é apagada na hora. O que tiver ficado de uma execução interrompida é limpo no começo da execução seguinte.
+- Google Drive: um login abandonado no meio não impede mais o login seguinte; o fzbackups percebe o login incompleto e pede a autorização de novo.
+
 ## [1.0.5] - 2026-12-05
 
 - Conferência depois de gravar: a leitura de volta passa a funcionar em qualquer sistema de arquivos. Antes, em discos que aceitam abrir o arquivo em modo direto mas recusam a leitura, o backup era gravado certo e acusado como falho.

@@ -9,7 +9,7 @@
 # The whole script is wrapped in functions and only the last line runs it, so
 # a download cut in the middle of `curl ... | bash` never executes half a file.
 
-FZB_VERSION="1.0.5"
+FZB_VERSION="1.0.6"
 FZB_REPO="RLuf/fzbackups"
 FZB_URL="${FZB_URL:-https://rluf.github.io/fzbackups}"
 FZB_RAW="https://raw.githubusercontent.com/${FZB_REPO}/main"
@@ -342,12 +342,14 @@ d_put() {
     if [[ "$(dest_backend)" == rclone ]]; then
         # Google Drive takes a whole file in one request far more reliably than a
         # stream in blocks: the archive rests in a local temporary file and goes up at once.
-        local sp r
         mkdir -p "$STATE/tmp"
-        sp="$(mktemp "$STATE/tmp/envio.XXXXXX")" || return 1
-        if ! cat >"$sp"; then rm -f "$sp"; echo "fzbackups: $(M "sem espaço em $STATE/tmp para preparar o envio" "no space in $STATE/tmp to prepare the upload")" >&2; return 1; fi
-        RCLONE copyto --drive-upload-cutoff 1000G "$sp" "$(dest_base)/$1"; r=$?
-        rm -f "$sp"; return $r
+        (   # subshell: its traps remove the temporary file when the upload is interrupted
+            sp="$(mktemp "$STATE/tmp/envio.XXXXXX")" || exit 1
+            # shellcheck disable=SC2064
+            trap "rm -f '$sp'" EXIT; trap 'exit 130' INT TERM HUP
+            if ! cat >"$sp"; then echo "fzbackups: $(M "sem espaço em $STATE/tmp para preparar o envio" "no space in $STATE/tmp to prepare the upload")" >&2; exit 1; fi
+            RCLONE copyto --drive-upload-cutoff 1000G "$sp" "$(dest_base)/$1"
+        )
     else cat >"$(dest_base)/$1"; fi
 }
 d_cat()   { if [[ "$(dest_backend)" == rclone ]]; then RCLONE cat "$(dest_base)/$1"; else cat "$(dest_base)/$1"; fi; }
@@ -639,6 +641,8 @@ do_backup() { # do_backup auto|mensal|semanal|manual|incr
     exec 9>"$STATE/lock"
     flock -n 9 || { warn "$(M 'Já há um fzbackups rodando; este não vai rodar.' 'Another fzbackups is running; this one will not run.')"; return 75; }
     date +%s >"$STATE/lock.desde"
+    # Leftovers of a run that was killed: nothing else can be using them while we hold the lock.
+    find "$STATE/tmp" -mindepth 1 -maxdepth 1 \( -name 'envio.*' -o -name 'run.*' \) -mmin +5 -exec rm -rf {} + 2>/dev/null
     dest_ready || return 1
     local lo
     while IFS=$'\t' read -r _ lo; do [[ "$lo" == "$(prefix)"*.parcial ]] && d_rm "$lo"; done < <(d_ls)
@@ -1027,6 +1031,10 @@ setup_gdrive() { # args: folder reuse(file:remote|"") tokenfile client-id client
     need_cmd rclone rclone || return 1
     has fusermount3 || has fusermount || pkg_install fuse3 >/dev/null 2>&1 || pkg_install fuse >/dev/null 2>&1
     mkdir -p "$SEC"; chmod 700 "$SEC"
+    # A login abandoned half-way leaves the section with no token: drop it so the login runs again.
+    if [[ -f "$rc" ]] && grep -q '^\[fzbackups\]' "$rc" && ! awk '/^\[fzbackups\]/{s=1;next} /^\[/{s=0} s && /^token[[:space:]]*=[[:space:]]*[^[:space:]]/{f=1} END{exit !f}' "$rc"; then
+        awk '/^\[fzbackups\]/{s=1;next} /^\[/{s=0} !s' "$rc" >"$rc.new" && mv -f "$rc.new" "$rc"
+    fi
     if [[ -z "$reuse" && -z "$tokenfile" ]] && ! grep -q '^\[fzbackups\]' "$rc" 2>/dev/null; then
         mapfile -t cands < <(drive_remotes)
         if [[ ${#cands[@]} -gt 0 ]] && have_tty; then
