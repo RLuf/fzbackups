@@ -9,7 +9,7 @@
 # The whole script is wrapped in functions and only the last line runs it, so
 # a download cut in the middle of `curl ... | bash` never executes half a file.
 
-FZB_VERSION="1.0.0"
+FZB_VERSION="1.0.1"
 FZB_REPO="RLuf/fzbackups"
 FZB_URL="${FZB_URL:-https://rluf.github.io/fzbackups}"
 FZB_RAW="https://raw.githubusercontent.com/${FZB_REPO}/main"
@@ -195,7 +195,32 @@ read_conf() {
     esac
     [[ "${CFG[DIA_SEMANAL]}" =~ ^[1-7]$ ]] || CFG[DIA_SEMANAL]=5
     [[ "${CFG[DIA_MENSAL]}" =~ ^([1-9]|1[0-9]|2[0-8])$ ]] || CFG[DIA_MENSAL]=15
-    [[ "${CFG[HORA_COMPLETO]}" =~ ^[0-2]?[0-9]:[0-5][0-9]$ ]] || CFG[HORA_COMPLETO]="19:00"
+    [[ "${CFG[HORA_COMPLETO]}" =~ ^([01]?[0-9]|2[0-3]):[0-5][0-9]$ ]] || CFG[HORA_COMPLETO]="19:00"
+    # Settings are data: numbers must be numbers, times must be times, and nothing
+    # that a shell or systemd would interpret may sit in a destination value.
+    local k_ t_ ok_="" arr_=()
+    local bad_='[;&|`<>(){}!"\\]|'"'"'|\$[A-Za-z_{(]'
+    [[ "${CFG[RETER_MENSAIS]}" =~ ^[0-9]{1,5}$ ]] || CFG[RETER_MENSAIS]=12
+    [[ "${CFG[RETER_SEMANAIS]}" =~ ^[0-9]{1,5}$ ]] || CFG[RETER_SEMANAIS]=8
+    [[ "${CFG[RETER_DIAS]}" =~ ^[0-9]{1,5}$ ]] || CFG[RETER_DIAS]=14
+    IFS=',' read -ra arr_ <<<"${CFG[HORARIOS]}"
+    for t_ in "${arr_[@]}"; do
+        t_="$(trim "$t_")"
+        [[ "$t_" =~ ^([01]?[0-9]|2[0-3]):[0-5][0-9]$ ]] && ok_+="${ok_:+,}$t_"
+    done
+    CFG[HORARIOS]="${ok_:-07:00,12:00,19:00}"
+    [[ "${CFG[SSH_PORTA]:-}" =~ ^[0-9]{0,5}$ ]] || CFG[SSH_PORTA]=""
+    for k_ in DESTINO DESTINO_REMOTO CIFS_OPCOES; do
+        t_="${CFG[$k_]:-}"
+        if [[ "$t_" =~ $bad_ ]]; then
+            die "$(M "Valor não aceito em $k_ no conf $CONF: tire os caracteres especiais." "Value not accepted for $k_ in $CONF: remove the special characters.")"
+        fi
+    done
+    case "${CFG[DESTINO_TIPO]}" in gdrive|sshfs|cifs)
+        if [[ "${CFG[DESTINO]}" == *[[:space:]]* || "${CFG[DESTINO_REMOTO]}" == *[[:space:]]* || "${CFG[CIFS_OPCOES]:-}" == *[[:space:]]* ]]; then
+            die "$(M "O ponto de montagem e o endereço do destino não podem ter espaços (conf $CONF)." "The mount point and the destination address cannot hold spaces (conf $CONF).")"
+        fi ;;
+    esac
     return 0
 }
 conf_set() { # conf_set KEY VALUE : replace or append, keeping the rest of the file
@@ -276,14 +301,17 @@ EOF
 now() { echo "${FZB_NOW:-$(date +%s)}"; }
 id_from_epoch() { date -d "@$1" +%Y%m%d-%H%M%S; }
 epoch_from_id() { date -d "${1:0:4}-${1:4:2}-${1:6:2} ${1:9:2}:${1:11:2}:${1:13:2}" +%s 2>/dev/null || echo 0; }
+# Epoch of HORA_COMPLETO on a given day; a time that does not exist that day
+# (clock change) falls back to noon.
+day_time() { date -d "$1 ${CFG[HORA_COMPLETO]}" +%s 2>/dev/null || date -d "$1 12:00" +%s; }
 # Most recent "day DIA_MENSAL at HORA_COMPLETO" that is not in the future.
 monthly_threshold() {
     local n="$1" ym t
     ym="$(date -d "@$n" +%Y-%m)"
-    t="$(date -d "${ym}-$(printf '%02d' "${CFG[DIA_MENSAL]}") ${CFG[HORA_COMPLETO]}" +%s)"
+    t="$(day_time "${ym}-$(printf '%02d' "${CFG[DIA_MENSAL]}")")"
     if (( t > n )); then
         ym="$(date -d "${ym}-01 -1 day" +%Y-%m)"
-        t="$(date -d "${ym}-$(printf '%02d' "${CFG[DIA_MENSAL]}") ${CFG[HORA_COMPLETO]}" +%s)"
+        t="$(day_time "${ym}-$(printf '%02d' "${CFG[DIA_MENSAL]}")")"
     fi
     echo "$t"
 }
@@ -293,7 +321,7 @@ weekly_threshold() {
     for i in 0 1 2 3 4 5 6 7; do
         d="$(date -d "@$(( n - i*86400 ))" +%Y-%m-%d)"
         if [[ "$(date -d "$d" +%u)" == "${CFG[DIA_SEMANAL]}" ]]; then
-            t="$(date -d "$d ${CFG[HORA_COMPLETO]}" +%s)"
+            t="$(day_time "$d")"
             if (( t <= n )); then echo "$t"; return; fi
         fi
     done
@@ -386,7 +414,7 @@ write_mount_unit() {
             cifs)   echo "Type=oneshot"; echo "RemainAfterExit=yes" ;;
         esac
         echo "ExecStartPre=/bin/mkdir -p ${CFG[DESTINO]}"
-        echo "ExecStart=${cmd//%/%%}"
+        cmd="${cmd//%/%%}"; echo "ExecStart=${cmd//\$/\$\$}"
         if [[ "${CFG[DESTINO_TIPO]}" == cifs ]]; then
             echo "ExecStop=$(command -v umount) ${CFG[DESTINO]}"
         else
@@ -438,13 +466,27 @@ dest_ready() {
         [[ -n "${CFG[DESTINO]}" ]] || { err "$(M 'DESTINO vazio no conf' 'DESTINO is empty in the conf')"; return 1; }
         if needs_mount && ! is_mounted; then err "$(M "Destino não está montado: ${CFG[DESTINO]}" "Destination is not mounted: ${CFG[DESTINO]}")"; return 1; fi
     fi
+    if [[ "$(dest_backend)" == fs ]]; then
+        # The destination carries a marker left by "fzbackups dest". Without it the
+        # disk is not there (unplugged, not mounted) and nothing is written.
+        local mk="${CFG[DESTINO]%/}/$DEST_MARK" old
+        if [[ ! -e "$mk" ]]; then
+            old="$(compgen -G "$(dest_base)/$(prefix)*.info" | head -1)"
+            if [[ -n "$old" ]]; then : >"$mk" 2>/dev/null
+            else err "$(M "O destino não está presente: ${CFG[DESTINO]} (disco desligado ou não montado?). Se é um destino novo, rode: fzbackups dest" "The destination is not there: ${CFG[DESTINO]} (disk unplugged or not mounted?). If it is a new destination, run: fzbackups dest")"; return 1; fi
+        fi
+    fi
     d_mkdir 2>/dev/null || { err "$(M "Não consegui criar a pasta no destino: $(dest_base)" "Could not create the folder at the destination: $(dest_base)")"; return 1; }
+    if [[ "$(dest_backend)" == rclone ]]; then
+        RCLONE lsf --files-only "$(dest_base)" >/dev/null 2>&1 || { err "$(M "O destino não respondeu: $(dest_base)" "The destination did not answer: $(dest_base)")"; return 1; }
+    fi
     return 0
 }
 
 # ----------------------------------------------------------------- catalogue --
 # Every backup has a sidecar NAME.info written last: no .info = not a backup.
 prefix() { echo "fzbackups-$HOST-"; }
+DEST_MARK=".fzbackups-destino"
 info_get() { awk -F= -v k="$2" '$1==k{print substr($0,length(k)+2); exit}' "$1" 2>/dev/null; }
 sync_catalogue() {
     local cache="$STATE/cat/$HOST" n
@@ -453,7 +495,10 @@ sync_catalogue() {
     while IFS=$'\t' read -r _ n; do
         [[ "$n" == "$(prefix)"*.info ]] || continue
         remote[$n]=1
-        [[ -s "$cache/$n" ]] || d_cat "$n" >"$cache/$n" 2>/dev/null
+        if [[ ! -s "$cache/$n" ]]; then
+            if d_cat "$n" >"$cache/$n.tmp" 2>/dev/null && [[ -s "$cache/$n.tmp" ]]; then mv -f "$cache/$n.tmp" "$cache/$n"
+            else rm -f "$cache/$n.tmp" "$cache/$n"; fi
+        fi
     done < <(d_ls)
     for n in "$cache"/*.info; do
         [[ -e "$n" ]] || continue
@@ -472,18 +517,18 @@ last_id_of() { # last_id_of TYPE-REGEX
     while read -r id; do f="$(cat_file "$id")" || continue; t="$(info_get "$f" tipo)"; [[ "$t" =~ ^($1)$ ]] && last="$id"; done < <(cat_ids)
     echo "$last"
 }
-chain_of() { # ids needed to restore ID, in order
-    local target="$1" f base id t
-    f="$(cat_file "$target")" || return 1
-    base="$(info_get "$f" base)"; [[ -z "$base" ]] && base="$target"
-    echo "$base"
-    [[ "$base" == "$target" ]] && return 0
-    while read -r id; do
-        [[ "$id" > "$base" && ! "$id" > "$target" ]] || continue
-        f="$(cat_file "$id")" || continue
+chain_of() { # ids needed to restore ID, in order; fails when a link is missing
+    local cur="$1" f t ant out=() n=0
+    while :; do
+        f="$(cat_file "$cur")" && [[ -s "$f" ]] || return 1
+        out=("$cur" "${out[@]}")
         t="$(info_get "$f" tipo)"
-        [[ "$t" == incr && "$(info_get "$f" base)" == "$base" ]] && echo "$id"
-    done < <(cat_ids)
+        is_full "$t" && break
+        ant="$(info_get "$f" anterior)"
+        [[ -n "$ant" && "$ant" < "$cur" ]] || return 1
+        cur="$ant"; n=$((n+1)); (( n > 5000 )) && return 1
+    done
+    printf '%s\n' "${out[@]}"
 }
 decide_type() {
     local n lm lf tm tw
@@ -512,22 +557,29 @@ build_members() { # fills MEMBERS[] and TAR_EX[]
     local p m e skip inc auto
     for p in "${INCLUDES[@]}"; do
         if [[ "$p" != /* ]]; then warn "$(M "Caminho não é absoluto, pulado: $p" "Path is not absolute, skipped: $p")"; continue; fi
-        if [[ "$p" == *[\*\?\[]* ]]; then
-            local found=0
-            while IFS= read -r m; do
-                [[ -e "$m" || -L "$m" ]] || continue
-                found=1; m="${m#/}"; MEMBERS+=("${m:-.}")
-            done < <(compgen -G "$p")
-            [[ $found -eq 0 ]] && warn "$(M "Nada encontrado para: $p" "Nothing matches: $p")"
-        elif [[ -e "$p" || -L "$p" ]]; then
+        if [[ -e "$p" || -L "$p" ]]; then
             m="${p%/}"; m="${m#/}"; MEMBERS+=("${m:-.}")
+            # A link to a folder: the folder it points to goes in too.
+            if [[ -L "${p%/}" && -d "$p" ]]; then m="$(readlink -f "$p")"; m="${m#/}"; [[ -n "$m" ]] && MEMBERS+=("$m"); fi
+        elif [[ "$p" == *[\*\?\[]* ]]; then
+            local found=0
+            while IFS= read -r -d '' m; do
+                [[ -e "$m" || -L "$m" ]] || continue
+                [[ "${m##*/}" == . || "${m##*/}" == .. ]] && continue
+                found=1; m="${m#/}"; MEMBERS+=("${m:-.}")
+            done < <(shopt -s dotglob nullglob; IFS=''; set +f
+                     # shellcheck disable=SC2086
+                     for m in $p; do printf '%s\0' "$m"; done)
+            [[ $found -eq 0 ]] && warn "$(M "Nada encontrado para: $p" "Nothing matches: $p")"
         else
             warn "$(M "Não existe, pulado: $p" "Does not exist, skipped: $p")"
         fi
     done
     for e in "${EXCLUDES[@]}"; do
         e="${e%/}"; e="${e#/}"
-        [[ -n "$e" ]] && TAR_EX+=("--exclude=$e" "--exclude=./$e")
+        [[ -n "$e" ]] || continue
+        if [[ "$e" == */* ]]; then TAR_EX+=("--exclude=$e" "--exclude=./$e")
+        else TAR_EX+=(--no-anchored "--exclude=$e" --anchored); fi
     done
     # Never back up pseudo filesystems, the destination itself or our own state,
     # unless a line of the conf points inside one of them.
@@ -569,6 +621,7 @@ do_backup() { # do_backup auto|mensal|semanal|manual|incr
     mkdir -p "$STATE/tmp" "$STATE/snar/$HOST"
     exec 9>"$STATE/lock"
     flock -n 9 || { warn "$(M 'Já há um fzbackups rodando; este não vai rodar.' 'Another fzbackups is running; this one will not run.')"; return 75; }
+    date +%s >"$STATE/lock.desde"
     dest_ready || return 1
     local lo
     while IFS=$'\t' read -r _ lo; do [[ "$lo" == "$(prefix)"*.parcial ]] && d_rm "$lo"; done < <(d_ls)
@@ -582,6 +635,17 @@ do_backup() { # do_backup auto|mensal|semanal|manual|incr
     # shellcheck disable=SC2064
     trap "rm -rf '$work'" RETURN
 
+    local confsum newest nf
+    confsum="$(printf '%s\n' "${INCLUDES[@]}" -- "${EXCLUDES[@]}" | sha256sum | cut -c1-16)"
+    newest="$(cat_ids | tail -1)"
+    if [[ "$tipo" == incr && -n "$newest" ]]; then
+        nf="$(cat_file "$newest")"
+        if (( $(epoch_from_id "$newest") > start + 300 )); then
+            warn "$(M 'O relógio está atrás do último backup: este vira completo.' 'The clock is behind the last backup: this one becomes a full.')"; tipo=semanal
+        elif [[ -n "$(info_get "$nf" confsum)" && "$(info_get "$nf" confsum)" != "$confsum" ]]; then
+            info "$(M 'A lista de caminhos do conf mudou: este vira completo.' 'The list of paths in the conf changed: this one becomes a full.')"; tipo=semanal
+        fi
+    fi
     if [[ "$tipo" == incr ]]; then
         base="$(last_id_of 'mensal|semanal|manual')"
         if [[ -z "$base" ]]; then
@@ -606,7 +670,7 @@ do_backup() { # do_backup auto|mensal|semanal|manual|incr
     if [[ $EUID -eq 0 ]] && tar --create --file=/dev/null --xattrs --acls -C "$work" snar 2>/dev/null; then meta=(--xattrs --acls); fi
     mkfifo "$work/hash"
     sha256sum <"$work/hash" >"$work/sha" & local hp=$!
-    tar --create --file=- --listed-incremental="$work/snar" --no-check-device "${meta[@]}" \
+    LANGUAGE=en LC_MESSAGES=C tar --create --file=- --listed-incremental="$work/snar" --no-check-device --ignore-failed-read "${meta[@]}" \
         --exclude-tag-all=.fzbackup.ignore --anchored --no-wildcards-match-slash "${TAR_EX[@]}" \
         --warning=no-file-changed --warning=no-file-removed --warning=no-file-ignored \
         --index-file="$work/lista" --verbose -C / -- "${MEMBERS[@]}" 2>"$work/tar.err" \
@@ -619,8 +683,13 @@ do_backup() { # do_backup auto|mensal|semanal|manual|incr
         head -5 "$work/tar.err" "$work/comp.err" "$work/put.err" 2>/dev/null | while IFS= read -r l; do [[ -n "$l" ]] && log ERRO "  $l"; done
         d_rm "$name.parcial"; return 1
     fi
-    if (( rc_tar == 1 )); then
-        warn "$(M 'O tar avisou que algum arquivo mudou ou não pôde ser lido durante a cópia:' 'tar reported files that changed or could not be read while copying:')"
+    local unread
+    unread="$(grep -c -E 'Cannot (open|stat|read|savedir)|Read error|Permission denied' "$work/tar.err")"
+    if (( unread > 0 )); then
+        warn "$(M "$unread arquivo(s) ou pasta(s) não puderam ser lidos (sem permissão?) e ficaram fora do backup:" "$unread file(s) or folder(s) could not be read (no permission?) and were left out of the backup:")"
+        grep -E 'Cannot (open|stat|read|savedir)|Read error|Permission denied' "$work/tar.err" | head -10 | while IFS= read -r l; do log AVISO "  $l"; done
+    elif (( rc_tar == 1 )); then
+        warn "$(M 'O tar avisou que algum arquivo mudou durante a cópia:' 'tar reported files that changed while copying:')"
         grep -v '^$' "$work/tar.err" | head -5 | while IFS= read -r l; do log AVISO "  $l"; done
     fi
     local sha entries size
@@ -641,6 +710,7 @@ do_backup() { # do_backup auto|mensal|semanal|manual|incr
         sha2="$(cut -d' ' -f1 "$work/sha2")"; entries2="$(cat "$work/entries2")"
         if [[ "$sha" != "$sha2" || ${st[0]} -ne 0 || ${st[2]} -ne 0 || ${st[3]} -ne 0 || "$entries" != "$entries2" ]]; then
             err "$(M "Conferência falhou: o que está no destino não bate com o que foi gravado (sha $sha x $sha2, entradas $entries x $entries2)." "Verification failed: the destination does not match what was written (sha $sha vs $sha2, entries $entries vs $entries2).")"
+            log ERRO "  $(M 'leitura' 'read')=${st[0]} tee=${st[1]} $(M 'descompressor' 'decompressor')=${st[2]} tar=${st[3]}"
             d_mv "$name" "$name.falhou" 2>/dev/null; return 1
         fi
     fi
@@ -652,7 +722,7 @@ do_backup() { # do_backup auto|mensal|semanal|manual|incr
         echo "id=$id"; echo "tipo=$tipo"; echo "base=${base:-$id}"; echo "anterior=$prev"; echo "host=$HOST"
         echo "arquivo=$name"; echo "tamanho=$size"; echo "sha256=$sha"; echo "entradas=$entries"
         echo "inicio=$(date -d "@$start" '+%Y-%m-%d %H:%M:%S')"; echo "fim=$(date '+%Y-%m-%d %H:%M:%S')"
-        echo "versao=$FZB_VERSION"; echo "tar_rc=$rc_tar"
+        echo "versao=$FZB_VERSION"; echo "tar_rc=$rc_tar"; echo "confsum=$confsum"; echo "nao_lidos=$unread"
     } >"$work/info"
     d_put "${name%.tar.*}.info" <"$work/info" || { err "$(M 'Não gravei o .info no destino.' 'Could not write the .info to the destination.')"; return 1; }
     cp -f "$work/snar" "$STATE/snar/$HOST/$id.snar"
@@ -676,9 +746,22 @@ cmd_run() {
     case "$want" in monthly) want=mensal ;; weekly) want=semanal ;; esac
     LAST_SUMMARY=""
     do_backup "$want"; local rc=$?
-    [[ $rc -eq 75 ]] && return 0
+    if [[ $rc -eq 75 ]]; then
+        # Another run holds the lock. A scheduled run lets it finish; a run that
+        # has been holding it for more than 12 hours is reported.
+        local since age=0
+        since="$(cat "$STATE/lock.desde" 2>/dev/null)"
+        [[ "$since" =~ ^[0-9]+$ ]] && age=$(( $(date +%s) - since ))
+        if [[ $SCHEDULED -eq 1 ]]; then
+            (( age < 43200 )) && return 0
+            notify "fzbackups: $(M "ERROS: um backup de $HOST está parado há mais de 12 horas. Veja o log: $LOG" "ERRORS: a backup of $HOST has been stuck for more than 12 hours. See the log: $LOG")"
+        fi
+        return 1
+    fi
     if [[ $rc -eq 0 && $ERRORS -eq 0 ]]; then
-        notify "fzbackups: $(M 'sucesso' 'success') - $LAST_SUMMARY"
+        local wn=""
+        (( WARNINGS > 0 )) && wn=" ($(M "$WARNINGS aviso(s), veja o log: $LOG" "$WARNINGS warning(s), see the log: $LOG"))"
+        notify "fzbackups: $(M 'sucesso' 'success') - $LAST_SUMMARY$wn"
     else
         notify "fzbackups: $(M "ERROS no backup de $HOST. Veja o log: $LOG" "ERRORS in the backup of $HOST. See the log: $LOG")"
         rc=1
@@ -733,7 +816,9 @@ cmd_restore() {
         die "$(M "A pasta de restauração precisa estar vazia: $to. Restaure numa pasta nova e copie de lá o que quiser." "The restore folder must be empty: $to. Restore into a new folder and copy what you want from there.")"
     fi
     mkdir -p "$to" || die "$(M "Não consegui criar $to" "Could not create $to")"
-    local id f name dec opts=() errf rc
+    local id f name dec opts=() errf rc chain=()
+    mapfile -t chain < <(chain_of "$target")
+    [[ ${#chain[@]} -gt 0 ]] || die "$(M "Falta um backup da cadeia de $target no destino: sem ele a restauração ficaria incompleta. Veja: fzbackups list" "A backup of the chain of $target is missing at the destination: without it the restore would be incomplete. See: fzbackups list")"
     if [[ $EUID -ne 0 ]]; then opts+=(--no-same-owner); else opts+=(--xattrs --acls); fi
     errf="$(mktemp)"
     info "$(M "Restaurando $target em $to" "Restoring $target into $to")"
@@ -751,7 +836,7 @@ cmd_restore() {
                 :
             else cat "$errf" >&2; rm -f "$errf"; die "$(M "Falha ao extrair $name." "Failed extracting $name.")"; fi
         fi
-    done < <(chain_of "$target")
+    done < <(printf '%s\n' "${chain[@]}")
     rm -f "$errf"
     ok "$(M "Restaurado em $to" "Restored into $to")"
 }
@@ -764,7 +849,11 @@ cmd_verify() {
     sync_catalogue
     local ids=() id f name sha got bad=0
     if [[ "$want" == --todos || "$want" == --all ]]; then mapfile -t ids < <(cat_ids)
-    else id="$(resolve_id "$want")"; [[ -n "$id" ]] || die "$(M 'Não achei o backup.' 'Backup not found.')"; mapfile -t ids < <(chain_of "$id"); fi
+    else
+        id="$(resolve_id "$want")"; [[ -n "$id" ]] || die "$(M 'Não achei o backup.' 'Backup not found.')"
+        mapfile -t ids < <(chain_of "$id")
+        [[ ${#ids[@]} -gt 0 ]] || die "$(M "Falta um backup da cadeia de $id no destino." "A backup of the chain of $id is missing at the destination.")"
+    fi
     for id in "${ids[@]}"; do
         f="$(cat_file "$id")" || continue
         name="$(info_get "$f" arquivo)"; sha="$(info_get "$f" sha256)"
@@ -1060,6 +1149,10 @@ cmd_dest() {
     else
         if has_systemd && [[ -f "$UNITDIR/$(mount_unit)" ]]; then sysctl_ disable --now "$(mount_unit)" >/dev/null 2>&1; rm -f "$UNITDIR/$(mount_unit)"; sysctl_ daemon-reload; fi
     fi
+    if [[ "$(dest_backend)" == fs ]]; then
+        if needs_mount && ! is_mounted; then err "$(M "Destino não está montado: ${CFG[DESTINO]}" "Destination is not mounted: ${CFG[DESTINO]}")"; return 1; fi
+        mkdir -p "${CFG[DESTINO]}" && : >"${CFG[DESTINO]%/}/$DEST_MARK" || { err "$(M "Não consegui gravar em ${CFG[DESTINO]}" "Could not write to ${CFG[DESTINO]}")"; return 1; }
+    fi
     dest_ready || return 1
     # Write test, for real.
     local probe=".fzbackups-teste-$$"
@@ -1156,42 +1249,53 @@ cmd_test() {
     t() { # t "description" command...
         local d="$1"; shift
         if "$@" >>"$T/out" 2>&1; then pass=$((pass+1)); [[ $quiet -eq 0 ]] && printf '  %sok%s    %s\n' "$(c grn)" "$(c off)" "$d"
-        else fail=$((fail+1)); printf '  %sFALHA%s %s\n' "$(c red)" "$(c off)" "$d"; tail -5 "$T/out" | sed 's/^/        /'; fi
+        else fail=$((fail+1)); printf '  %sFALHA%s %s\n' "$(c red)" "$(c off)" "$d"; tail -25 "$T/out" | sed 's/^/        /'; fi
     }
     mkdir -p "$T/src/a/sub" "$T/src/b" "$T/src/pulada" "$T/src/c d" "$T/dest" "$T/bin"
     echo um >"$T/src/a/1.txt"; echo dois >"$T/src/a/sub/2.txt"; echo tres >"$T/src/b/3.txt"
     echo fora >"$T/src/b/fora.log"; echo x >"$T/src/pulada/x"; : >"$T/src/pulada/.fzbackup.ignore"
     echo espaco >"$T/src/c d/com espaco.txt"; ln -s 1.txt "$T/src/a/link"
+    echo iso >"$T/src/a/sub/lixo.iso"; echo oculto >"$T/src/.oculto"; : >"$T/dest/$DEST_MARK"
     cat >"$T/conf" <<EOF
 # conf de teste
 DESTINO_TIPO=local
 DESTINO=$T/dest
 $T/src/*
 -$T/src/b/fora.log
+-*.iso
 EOF
-    local D="$T/dest/teste"
+    local D="$T/dest/teste" dz="gzip -dc"
+    has zstd && dz="zstd -dc -q"
     # 2026-12-04 is a Friday.
     t "$(M 'lê o conf (inclusões, exclusões, ajustes)' 'reads the conf (includes, excludes, settings)')" \
-        bash -c "export FZB_SOURCE_ONLY=1 FZB_CONF='$T/conf'; . '$SELF'; init_paths; read_conf && [[ \${#INCLUDES[@]} -eq 1 && \${#EXCLUDES[@]} -eq 1 && \${CFG[DESTINO_TIPO]} == local ]]"
+        bash -c "export FZB_SOURCE_ONLY=1 FZB_CONF='$T/conf'; . '$SELF'; init_paths; read_conf && [[ \${#INCLUDES[@]} -eq 1 && \${#EXCLUDES[@]} -eq 2 && \${CFG[DESTINO_TIPO]} == local ]]"
     t "$(M 'primeiro backup vira completo mensal' 'first backup becomes a monthly full')" \
         bash -c "FZB_NOW=\$(date -d '2026-12-01 07:00' +%s) ${run[*]@Q} run && ls '$D'/*-20261201-070000-mensal.tar.* "
     echo novo >"$T/src/a/novo.txt"; echo mudou >>"$T/src/a/1.txt"; rm -f "$T/src/b/3.txt"
     t "$(M 'mesmo dia, mais tarde: incremental' 'same day, later: incremental')" \
         bash -c "FZB_NOW=\$(date -d '2026-12-01 12:00' +%s) ${run[*]@Q} run && ls '$D'/*-20261201-120000-incr.tar.*"
     t "$(M 'incremental é menor que o completo e traz só o que mudou' 'incremental holds only what changed')" \
-        bash -c "zstd -dc -q '$D'/*-120000-incr.lista.* 2>/dev/null | grep -q 'novo.txt' && ! zstd -dc -q '$D'/*-120000-incr.lista.* | grep -q 'sub/2.txt'"
+        bash -c "$dz '$D'/*-120000-incr.lista.* 2>/dev/null | grep -q 'novo.txt' && ! $dz '$D'/*-120000-incr.lista.* | grep -q 'sub/2.txt'"
     t "$(M 'linha com - e .fzbackup.ignore ficam fora' 'a "-" line and .fzbackup.ignore stay out')" \
-        bash -c "! zstd -dc -q '$D'/*-070000-mensal.lista.* | grep -E -q 'fora.log|pulada'"
+        bash -c "! $dz '$D'/*-070000-mensal.lista.* | grep -E -q 'fora.log|pulada'"
+    t "$(M 'padrão sem barra (-*.iso) vale em qualquer pasta; /pasta/* pega arquivo oculto' 'a pattern with no slash (-*.iso) applies in every folder; /folder/* takes hidden files')" \
+        bash -c "! $dz '$D'/*-070000-mensal.lista.* | grep -q 'lixo.iso' && $dz '$D'/*-070000-mensal.lista.* | grep -q '/.oculto'"
     t "$(M 'restaura a cadeia e fica igual à origem (inclui remoção)' 'restores the chain identical to the source (deletion included)')" \
-        bash -c "${run[*]@Q} restore --to '$T/r1' >/dev/null && diff -r --no-dereference -x fora.log -x pulada '$T/src' '$T/r1$T/src' && [[ ! -e '$T/r1$T/src/b/3.txt' ]]"
+        bash -c "${run[*]@Q} restore --to '$T/r1' >/dev/null && diff -r --no-dereference -x fora.log -x pulada -x lixo.iso '$T/src' '$T/r1$T/src' && [[ ! -e '$T/r1$T/src/b/3.txt' ]]"
     t "$(M 'restaura um ponto anterior pelo ID' 'restores an earlier point by ID')" \
         bash -c "${run[*]@Q} restore --id 20261201-070000 --to '$T/r0' >/dev/null && [[ -e '$T/r0$T/src/b/3.txt' && ! -e '$T/r0$T/src/a/novo.txt' ]]"
     t "$(M 'restaura só um caminho' 'restores a single path')" \
         bash -c "${run[*]@Q} restore --to '$T/r2' '$T/src/a/sub' >/dev/null && [[ -e '$T/r2$T/src/a/sub/2.txt' && ! -e '$T/r2$T/src/b' ]]"
-    t "$(M 'sexta 19:00: completo semanal' 'Friday 19:00: weekly full')" \
+    t "$(M 'cadeia com um incremental faltando não é restaurada pela metade' 'a chain with a missing incremental is not half-restored')" \
+        bash -c "f=\$(ls '$D'/*-20261201-120000-incr.info); mv \"\$f\" '$T/guardado.info'; ! ${run[*]@Q} restore --id 20261201-120000 --to '$T/r4' >/dev/null 2>&1; r=\$?; [[ -z \"\$(ls -A '$T/r4' 2>/dev/null)\" ]] || r=1; mv '$T/guardado.info' \"\$f\"; exit \$r"
+    echo segredo >"$T/src/a/sem-permissao.txt"; chmod 000 "$T/src/a/sem-permissao.txt"
+    t "$(M 'sexta 19:00: completo semanal (arquivo sem permissão não derruba o backup)' 'Friday 19:00: weekly full (a file with no permission does not break the backup)')" \
         bash -c "FZB_NOW=\$(date -d '2026-12-04 19:00' +%s) ${run[*]@Q} run && ls '$D'/*-20261204-190000-semanal.tar.*"
     t "$(M 'sábado: incremental sobre o semanal' 'Saturday: incremental over the weekly')" \
         bash -c "FZB_NOW=\$(date -d '2026-12-05 07:00' +%s) ${run[*]@Q} run && grep -q 'base=20261204-190000' '$D'/*-20261205-070000-incr.info"
+    mkdir -p "$T/extra"; echo e >"$T/extra/e.txt"; echo "$T/extra" >>"$T/conf"
+    t "$(M 'conf ganhou um caminho: o próximo vira completo' 'the conf got a new path: the next one becomes a full')" \
+        bash -c "FZB_NOW=\$(date -d '2026-12-05 12:00' +%s) ${run[*]@Q} run && ls '$D'/*-20261205-120000-semanal.tar.*"
     t "$(M 'dia 15 19:00: completo mensal' 'day 15 19:00: monthly full')" \
         bash -c "FZB_NOW=\$(date -d '2026-12-15 19:00' +%s) ${run[*]@Q} run && ls '$D'/*-20261215-190000-mensal.tar.*"
     t "$(M 'disparo perdido na sexta é compensado depois' 'a missed Friday run is made up later')" \
@@ -1202,8 +1306,9 @@ EOF
         bash -c "${run[*]@Q} verify --id 20261205-070000 || exit 1; f=\$(ls '$D'/*-20261205-070000-incr.tar.*); cp \"\$f\" '$T/bak'; printf x >>\"\$f\"; ! ${run[*]@Q} verify --id 20261205-070000; r=\$?; cp '$T/bak' \"\$f\"; exit \$r"
     t "$(M 'aviso de sucesso foi emitido' 'success notice was sent')" \
         bash -c "grep -q -E 'sucesso|success' '$T/avisos'"
-    t "$(M 'erro (destino inexistente) gera aviso de ERROS e sai com falha' 'an error (missing destination) sends the ERRORS notice and fails')" \
-        bash -c "sed -i 's#^DESTINO=.*#DESTINO=/proc/nao-existe#' '$T/conf'; ! ${run[*]@Q} run; r=\$?; sed -i 's#^DESTINO=.*#DESTINO=$T/dest#' '$T/conf'; grep -q -E 'ERROS|ERRORS' '$T/avisos' && exit \$r"
+    mkdir -p "$T/ausente"
+    t "$(M 'destino ausente (disco fora) gera aviso de ERROS, sai com falha e nada é gravado' 'an absent destination (disk away) sends the ERRORS notice, fails and writes nothing')" \
+        bash -c "sed -i 's#^DESTINO=.*#DESTINO=$T/ausente#' '$T/conf'; ! ${run[*]@Q} run; r=\$?; sed -i 's#^DESTINO=.*#DESTINO=$T/dest#' '$T/conf'; [[ -z \"\$(ls -A '$T/ausente')\" ]] && grep -q -E 'ERROS|ERRORS' '$T/avisos' && exit \$r"
     t "$(M 'prune simulado não apaga nada' 'simulated prune deletes nothing')" \
         bash -c "n=\$(ls '$D' | wc -l); ${run[*]@Q} prune --dry-run; [[ \$(ls '$D' | wc -l) -eq \$n ]]"
     t "$(M 'prune respeita RETER_* e mantém cadeias inteiras' 'prune honours RETER_* and keeps whole chains')" \
@@ -1213,7 +1318,7 @@ EOF
     local total=$((pass+fail))
     if [[ $fail -eq 0 ]]; then
         [[ $quiet -eq 0 ]] && ok "$(M "Autoteste: $pass de $total passaram." "Self-test: $pass of $total passed.")"
-        rm -rf "$T"; return 0
+        chmod -R u+rw "$T" 2>/dev/null; rm -rf "$T"; return 0
     fi
     err "$(M "Autoteste: $fail de $total falharam. Saída em $T/out" "Self-test: $fail of $total failed. Output in $T/out")"
     return 1
@@ -1292,10 +1397,17 @@ cmd_status() {
 
 bootstrap_from_pipe() { # running as `curl | bash`: get a real file and run it
     local tmp; tmp="$(mktemp /tmp/fzbackups.XXXXXX.sh)" || exit 1
-    if ! curl -fsSL --connect-timeout 10 "$FZB_URL/fzbackups.sh" -o "$tmp" && ! curl -fsSL --connect-timeout 10 "$FZB_RAW/fzbackups.sh" -o "$tmp"; then
+    local sum=""
+    if curl -fsSL --connect-timeout 10 "$FZB_URL/fzbackups.sh" -o "$tmp"; then
+        sum="$(curl -fsSL --connect-timeout 10 "$FZB_URL/fzbackups.sh.sha256" | cut -d' ' -f1)"
+    elif curl -fsSL --connect-timeout 10 "$FZB_RAW/docs/fzbackups.sh" -o "$tmp"; then
+        sum="$(curl -fsSL --connect-timeout 10 "$FZB_RAW/docs/fzbackups.sh.sha256" | cut -d' ' -f1)"
+    else
         echo "fzbackups: download failed / o download falhou" >&2; exit 1
     fi
-    bash -n "$tmp" || { echo "fzbackups: broken download / download corrompido" >&2; exit 1; }
+    if [[ -z "$sum" || "$(sha256sum "$tmp" | cut -d' ' -f1)" != "$sum" ]] || ! bash -n "$tmp"; then
+        rm -f "$tmp"; echo "fzbackups: broken download / download corrompido" >&2; exit 1
+    fi
     if { : </dev/tty; } 2>/dev/null; then exec bash "$tmp" "$@" </dev/tty; else exec bash "$tmp" "$@"; fi
 }
 

@@ -56,7 +56,7 @@ fzbackups is a single bash script that takes care of your backups from start to 
 - **Tells you how it went.** A notice on your terminal at the end of each backup, plus a log.
 - **Never deletes by itself.** Old backups leave only when you run `fzbackups prune`.
 - **Updates itself with care.** It asks first, checks the download, tests the new version on your machine, and only then replaces the old one.
-- **Tests itself.** `fzbackups test` runs 19 checks with real backups and real restores.
+- **Tests itself.** `fzbackups test` runs 22 checks with real backups and real restores.
 
 Each backup is one `.tar.zst` file (GNU tar + zstd). You can open it with standard Linux tools on any machine.
 
@@ -190,6 +190,8 @@ Example:
 ```
 
 This backs up all of `/home` and skips `/home/rluft`.
+
+**Skip by name:** a `-` line with no slash applies in every folder. `-*.iso` leaves every `.iso` file out; `-node_modules` leaves every folder with that name out.
 
 **Another way to skip a folder:** create an empty file named `.fzbackup.ignore` inside it. The whole folder stays out, with everything inside.
 
@@ -471,7 +473,7 @@ To turn the check off, set `ATUALIZAR=nao` in the conf.
 fzbackups test
 ```
 
-Runs 19 checks with real backups and real restores, inside a temporary folder. Your conf and your backups are not touched. It covers:
+Runs 22 checks with real backups and real restores, inside a temporary folder. Your conf and your backups are not touched. It covers:
 
 - reading the conf: includes, excludes and settings;
 - the first backup becoming a monthly full;
@@ -501,7 +503,7 @@ fzbackups [--yes] COMMAND [options]
 | `run [auto\|incremental\|weekly\|monthly\|full]` | Backs up now (`auto` decides by the calendar) |
 | `list` | Shows the backups at the destination |
 | `restore [--id ID\|--date DATE] [--to FOLDER] [PATH...]` | Restores into an empty folder |
-| `verify [--all\|ID]` | Reads from the destination and checks the sha256 |
+| `verify [--all\|--id ID]` | Reads from the destination and checks the sha256 |
 | `prune [--dry-run]` | Deletes old backups per `RETER_*`, only when you ask |
 | `status` | Shows version, destination, schedule and last backup |
 | `schedule` | Rebuilds the schedule after changing `HORARIOS` |

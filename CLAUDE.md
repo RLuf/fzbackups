@@ -2,12 +2,13 @@
 
 Backup inteligente e portátil para Linux, num único script bash. Autor: Roger Luft. Licença CC BY 4.0.
 
-Versão atual: 1.0.0 (2026-12-04)
+Versão atual: 1.0.1 (2026-12-05)
 
 ## Versões
 
 | Versão | Data | Resumo |
 |---|---|---|
+| 1.0.1 | 2026-12-05 | Restauração e execução mais seguras, depois de uma revisão completa do código. |
 | 1.0.0 | 2026-12-04 | Primeira versão: um único script que instala, configura, agenda, faz backup, confere, restaura e se atualiza. |
 
 ## Mapa

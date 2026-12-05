@@ -3,6 +3,22 @@
 Every change to fzbackups, newest first.
 Português: [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)
 
+## [1.0.1] - 2026-12-05
+
+- Safer restores and safer runs, after a full code review.
+- Restore and `verify` follow the chain link by link: when a backup of the chain is missing at the destination, the restore stops and says so, with nothing written.
+- A destination that is not there (disk unplugged, share not mounted) is never replaced by a local folder: the run ends with the ERRORS notice. `fzbackups dest` leaves a small marker file at the destination for that.
+- A file that cannot be read (no permission) is left out and reported in the log and in the notice; the rest of the backup goes on.
+- `/folder/*` takes hidden files and folders too. An exclusion with no slash, such as `-*.iso`, applies in every folder.
+- A line that points to a link to a folder backs up the folder it points to.
+- When the list of paths in the conf changes, the next backup is a full one, so nothing waits for the weekly.
+- The success notice tells how many warnings the run had.
+- A scheduled run that finds another one stuck for more than 12 hours sends the ERRORS notice.
+- Conf values are checked as data: numbers, times and destination addresses are validated before use.
+- The one-line installer checks the sha256 of what it downloaded.
+- `fzbackups verify --id ID` works as `--help` shows.
+- The self-test runs with gzip when zstd is not installed, and now has 22 checks.
+
 ## [1.0.0] - 2026-12-04
 
 - First release: a single script that installs, configures, schedules, backs up, verifies, restores and updates itself.

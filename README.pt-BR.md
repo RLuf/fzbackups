@@ -56,7 +56,7 @@ O fzbackups é um único script bash que cuida dos seus backups do começo ao fi
 - **Avisa como foi.** Um aviso no seu terminal no fim de cada backup, e um log.
 - **Nunca apaga sozinho.** Backup antigo só sai quando você roda `fzbackups prune`.
 - **Atualiza com cuidado.** Pergunta antes, confere o download, testa a versão nova na sua máquina e só então troca.
-- **Testa a si mesmo.** `fzbackups test` roda 19 verificações com backups e restaurações de verdade.
+- **Testa a si mesmo.** `fzbackups test` roda 22 verificações com backups e restaurações de verdade.
 
 Cada backup é um arquivo `.tar.zst` (GNU tar + zstd). Dá para abrir com as ferramentas comuns do Linux em qualquer máquina.
 
@@ -190,6 +190,8 @@ Exemplo:
 ```
 
 Faz o `/home` inteiro e pula o `/home/rluft`.
+
+**Pular pelo nome:** linha com `-` e sem barra vale em qualquer pasta. `-*.iso` deixa de fora todo arquivo `.iso`; `-node_modules` deixa de fora toda pasta com esse nome.
 
 **Outra forma de pular uma pasta:** crie dentro dela um arquivo vazio chamado `.fzbackup.ignore`. A pasta inteira fica fora, com tudo o que tem dentro.
 
@@ -471,7 +473,7 @@ Para desligar a procura, ponha `ATUALIZAR=nao` no conf.
 fzbackups test
 ```
 
-Roda 19 verificações com backups e restaurações de verdade, dentro de uma pasta temporária. O seu conf e os seus backups não são tocados. Ele cobre:
+Roda 22 verificações com backups e restaurações de verdade, dentro de uma pasta temporária. O seu conf e os seus backups não são tocados. Ele cobre:
 
 - a leitura do conf: inclusões, exclusões e ajustes;
 - o primeiro backup virar completo mensal;
@@ -501,7 +503,7 @@ fzbackups [--yes] COMANDO [opções]
 | `run [auto\|incremental\|semanal\|mensal\|completo]` | Faz um backup agora (`auto` decide pelo calendário) |
 | `list` | Mostra os backups que estão no destino |
 | `restore [--id ID\|--date DATA] [--to PASTA] [CAMINHO...]` | Restaura numa pasta vazia |
-| `verify [--all\|ID]` | Lê do destino e confere o sha256 |
+| `verify [--all\|--id ID]` | Lê do destino e confere o sha256 |
 | `prune [--dry-run]` | Apaga os antigos conforme `RETER_*`, só quando você manda |
 | `status` | Mostra versão, destino, agenda e último backup |
 | `schedule` | Refaz a agenda depois de mudar `HORARIOS` |

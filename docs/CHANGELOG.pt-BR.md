@@ -3,6 +3,22 @@
 Todas as mudanças do fzbackups, da mais nova para a mais antiga.
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## [1.0.1] - 2026-12-05
+
+- Restauração e execução mais seguras, depois de uma revisão completa do código.
+- A restauração e o `verify` seguem a cadeia elo por elo: se faltar um backup da cadeia no destino, a restauração para e avisa, sem gravar nada.
+- Destino ausente (disco desligado, compartilhamento não montado) nunca é trocado por uma pasta local: a execução termina com o aviso de ERROS. Para isso o `fzbackups dest` deixa um pequeno arquivo marcador no destino.
+- Arquivo que não pode ser lido (sem permissão) fica de fora e é informado no log e no aviso; o resto do backup segue.
+- `/pasta/*` pega também arquivos e pastas ocultos. Exclusão sem barra, como `-*.iso`, vale em qualquer pasta.
+- Linha que aponta para um atalho de pasta faz o backup da pasta apontada.
+- Quando a lista de caminhos do conf muda, o backup seguinte é completo, e nada fica esperando o semanal.
+- O aviso de sucesso diz quantos avisos a execução teve.
+- Execução agendada que encontra outra parada há mais de 12 horas envia o aviso de ERROS.
+- Valores do conf são tratados como dado: números, horários e endereços de destino são validados antes do uso.
+- O instalador de uma linha confere o sha256 do que baixou.
+- `fzbackups verify --id ID` funciona como o `--help` mostra.
+- O autoteste roda com gzip quando o zstd não está instalado, e agora tem 22 verificações.
+
 ## [1.0.0] - 2026-12-04
 
 - Primeira versão: um único script que instala, configura, agenda, faz backup, confere, restaura e se atualiza.

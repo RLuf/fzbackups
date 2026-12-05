@@ -37,7 +37,7 @@ install_user() { bash "$REPO/fzbackups.sh" --yes install --user; }
     run bash "$REPO/fzbackups.sh" test
     echo "$output"
     [ "$status" -eq 0 ]
-    [[ "$output" == *"19 of 19"* ]]
+    [[ "$output" == *"22 of 22"* ]]
 }
 
 @test "published copy in docs/ is the same script, with its sha256 and version" {
