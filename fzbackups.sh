@@ -544,10 +544,9 @@ build_members() { # fills MEMBERS[] and TAR_EX[]
     done
 }
 
-# Runs a producer | compressor | writer pipeline, hashing the bytes on the way.
-# Usage: hashed_put NAME SHAFILE -- producer...   (producer writes the archive to stdout)
 snar_fetch() { # snar_fetch ID -> path of a local copy of the snar left by backup ID
-    local id="$1" local_="$STATE/snar/$HOST/$id.snar" f n
+    local id="$1" local_ f n
+    local_="$STATE/snar/$HOST/$id.snar"
     [[ -s "$local_" ]] && { echo "$local_"; return 0; }
     f="$(cat_file "$id")" || return 1
     n="$(info_get "$f" arquivo)"; n="${n%.tar.*}.snar.zst"

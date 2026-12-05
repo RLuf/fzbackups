@@ -20,18 +20,22 @@ install_user() { bash "$REPO/fzbackups.sh" --yes install --user; }
 
 @test "version matches the VERSION file" {
     run bash "$REPO/fzbackups.sh" --version
+    echo "$output"
     [ "$output" = "fzbackups $(cat "$REPO/VERSION")" ]
 }
 
 @test "help answers in English and in Portuguese" {
     run bash "$REPO/fzbackups.sh" --help
+    echo "$output"
     [[ "$output" == *"USAGE"* && "$output" == *"restore"* ]]
     FZB_LANG=pt run bash "$REPO/fzbackups.sh" --help
+    echo "$output"
     [[ "$output" == *"USO"* && "$output" == *"restaura"* ]]
 }
 
 @test "self-test passes" {
     run bash "$REPO/fzbackups.sh" test
+    echo "$output"
     [ "$status" -eq 0 ]
     [[ "$output" == *"19 of 19"* ]]
 }
@@ -48,6 +52,7 @@ install_user() { bash "$REPO/fzbackups.sh" --yes install --user; }
 
 @test "user install creates conf with date and usage, binary, completion and schedule" {
     run install_user
+    echo "$output"
     [ "$status" -eq 0 ]
     [ -x "$FZ" ]
     grep -q "Criado em: $(date +%Y-%m-%d)" "$HOME/.fzbackups.conf"
@@ -65,6 +70,7 @@ install_user() { bash "$REPO/fzbackups.sh" --yes install --user; }
     install_user
     echo "/marker" >> "$HOME/.fzbackups.conf"
     run install_user
+    echo "$output"
     [[ "$output" == *"already installed"* ]]
     grep -q "^/marker$" "$HOME/.fzbackups.conf"
 }
@@ -72,17 +78,22 @@ install_user() { bash "$REPO/fzbackups.sh" --yes install --user; }
 @test "installed program: destination, backup, list, restore" {
     install_user
     run "$FZ" dest --type local --path "$S/dest"
+    echo "$output"
     [ "$status" -eq 0 ]
     printf '%s\n' "$S/src/*" >> "$HOME/.fzbackups.conf"
     run "$FZ" run
+    echo "$output"
     [ "$status" -eq 0 ]
     grep -q "success" "$S/notices"
     echo two > "$S/src/docs/b.txt"
     run "$FZ" run
+    echo "$output"
     [ "$status" -eq 0 ]
     run "$FZ" list
+    echo "$output"
     [[ "$output" == *"mensal"* && "$output" == *"incr"* ]]
     run "$FZ" restore --to "$S/out"
+    echo "$output"
     [ "$status" -eq 0 ]
     diff -r "$S/src" "$S/out$S/src"
 }
@@ -101,6 +112,7 @@ make_release() { # make_release VERSION -> a folder that looks like the publishe
     make_release 99.0.0
     unset FZB_NO_UPDATE
     FZB_URL="file://$S/site" run "$FZ" --yes update
+    echo "$output"
     [ "$status" -eq 0 ]
     [[ "$output" == *"brand new thing"* ]]
     [[ "$output" != *"old thing"* ]]
@@ -113,6 +125,7 @@ make_release() { # make_release VERSION -> a folder that looks like the publishe
     echo "# tampered" >> "$S/site/fzbackups.sh"
     unset FZB_NO_UPDATE
     FZB_URL="file://$S/site" run "$FZ" --yes update
+    echo "$output"
     [ "$status" -ne 0 ]
     [ "$("$FZ" --version)" = "fzbackups $(cat "$REPO/VERSION")" ]
 }
@@ -124,6 +137,7 @@ make_release() { # make_release VERSION -> a folder that looks like the publishe
     make_release 99.0.0
     unset FZB_NO_UPDATE
     FZB_URL="file://$S/site" run "$FZ" run --scheduled
+    echo "$output"
     [ "$status" -eq 0 ]
     grep -q "99.0.0" "$HOME/.local/state/fzbackups/fzbackups.log"
     [ "$("$FZ" --version)" = "fzbackups $(cat "$REPO/VERSION")" ]
@@ -133,6 +147,7 @@ make_release() { # make_release VERSION -> a folder that looks like the publishe
     make_release "$(cat "$REPO/VERSION")"
     cp "$REPO/fzbackups.sh" "$S/site/fzbackups.sh"
     FZB_URL="file://$S/site" run bash -c "cat '$REPO/fzbackups.sh' | bash -s -- --yes install --user"
+    echo "$output"
     [ "$status" -eq 0 ]
     [ -x "$FZ" ]
 }
@@ -140,6 +155,7 @@ make_release() { # make_release VERSION -> a folder that looks like the publishe
 @test "uninstall removes the program and keeps the conf" {
     install_user
     run "$FZ" --yes uninstall
+    echo "$output"
     [ "$status" -eq 0 ]
     [ ! -e "$FZ" ]
     [ -f "$HOME/.fzbackups.conf" ]
