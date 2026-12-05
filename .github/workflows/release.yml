@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches the version in the files
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          test "$(cat VERSION)" = "$v"
+          test "$(bash fzbackups.sh --version)" = "fzbackups $v"
+          cmp fzbackups.sh docs/fzbackups.sh
+      - name: Tests
+        run: |
+          sudo apt-get update && sudo apt-get install -y bats zstd
+          shellcheck -S warning fzbackups.sh
+          bats tests/fzbackups.bats
+      - name: Release notes from the changelog
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          {
+            awk -v v="[$v]" '$1=="##" && $2==v {f=1; next} /^## /{f=0} f' CHANGELOG.md
+            echo
+            echo "---"
+            echo
+            awk -v v="[$v]" '$1=="##" && $2==v {f=1; next} /^## /{f=0} f' CHANGELOG.pt-BR.md
+            echo
+            echo '```'
+            echo 'curl -fsSL https://rluf.github.io/fzbackups/fzbackups.sh | bash'
+            echo '```'
+          } > notes.md
+          sha256sum fzbackups.sh > fzbackups.sh.sha256
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" fzbackups.sh fzbackups.sh.sha256 --title "fzbackups ${GITHUB_REF_NAME#v}" --notes-file notes.md

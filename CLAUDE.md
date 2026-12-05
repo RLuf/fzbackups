@@ -1,0 +1,44 @@
+# fzbackups
+
+Backup inteligente e portátil para Linux, num único script bash. Autor: Roger Luft. Licença CC BY 4.0.
+
+Versão atual: 1.0.0 (2026-12-04)
+
+## Versões
+
+| Versão | Data | Resumo |
+|---|---|---|
+| 1.0.0 | 2026-12-04 | Primeira versão: um único script que instala, configura, agenda, faz backup, confere, restaura e se atualiza. |
+
+## Mapa
+
+| Arquivo | O que é |
+|---|---|
+| `fzbackups.sh` | o programa inteiro; a versão está em `FZB_VERSION` |
+| `VERSION` | a versão publicada, lida pelo atualizador |
+| `CHANGELOG.md`, `CHANGELOG.pt-BR.md` | histórico, sempre nas duas línguas, seção `## [X.Y.Z] - AAAA-MM-DD` |
+| `README.md`, `README.pt-BR.md` | guia para quem usa, sempre nas duas línguas |
+| `docs/` | landing page do GitHub Pages e os arquivos que o instalador e o atualizador baixam (`fzbackups.sh`, `.sha256`, `VERSION`, changelogs) |
+| `completions/fzbackups.bash` | gerado por `fzbackups completion` |
+| `tests/fzbackups.bats` | testes de instalação, atualização e uso |
+| `tools/bump.sh` | aplica a versão nova em todos os lugares |
+| `.github/workflows/ci.yml` | shellcheck, bats e autoteste em Ubuntu, Debian, Fedora, Arch e Alpine |
+| `.github/workflows/release.yml` | tag `vX.Y.Z` vira release com `fzbackups.sh` e o sha256 |
+
+## Como lançar uma versão
+
+1. Mudar o código. Recurso novo ou opção nova entra também em `usage` (pt e en), em `completion_script` e no autoteste (`cmd_test`).
+2. Escrever a seção `## [X.Y.Z] - data` no topo de `CHANGELOG.md` e de `CHANGELOG.pt-BR.md`, e ajustar os dois READMEs.
+3. `tools/bump.sh X.Y.Z --commit`: troca a versão no script, em `VERSION`, em `docs/` (landing page incluída), regenera o completion, acrescenta a linha na tabela "Versões" deste arquivo, roda shellcheck e o autoteste, faz o commit e a tag.
+4. `git push origin main vX.Y.Z`: o CI roda e o workflow de release publica.
+5. Conferir no GitHub: CI verde, release com os dois arquivos, `https://rluf.github.io/fzbackups/VERSION` com o número novo.
+
+## Regras do código
+
+- Um arquivo só. Tudo dentro de funções; a última linha chama `main`.
+- O conf é lido linha a linha, nunca executado.
+- Toda mensagem para a pessoa usa `M "português" "english"`.
+- Nada apaga backup fora do `prune`.
+- O estado incremental (snar) só é promovido depois de o backup ser gravado e conferido.
+- `shellcheck -S warning` sem saída e `bash fzbackups.sh test` com tudo passando antes de qualquer commit.
+- Commits com autor `Roger Luft <74881309+RLuf@users.noreply.github.com>`.

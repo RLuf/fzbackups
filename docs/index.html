@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fzbackups: smart portable backup for Linux</title>
+<meta name="description" content="fzbackups: smart portable backup for Linux in a single bash script. Installs with one command, schedules, verifies every backup, restores and updates itself. Backup inteligente e portátil para Linux.">
+<meta name="author" content="Roger Luft">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0f14">
+<link rel="canonical" href="https://rluf.github.io/fzbackups/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="fzbackups: smart portable backup for Linux">
+<meta property="og:description" content="One bash script. One command to install. Scheduled, verified, incremental backups.">
+<meta property="og:url" content="https://rluf.github.io/fzbackups/">
+<style>
+:root{
+  --bg:#0b0f14; --bg2:#0f161e; --panel:#111820; --panel2:#17212c; --line:#263545;
+  --text:#e6edf3; --muted:#a3b3c2; --green:#3fb950; --cyan:#56d4dd; --yellow:#e3b341; --red:#ff7b72;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,Cantarell,"Noto Sans",sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17px;line-height:1.6;
+  background-image:radial-gradient(900px 420px at 15% -10%,rgba(63,185,80,.10),transparent 60%),radial-gradient(800px 400px at 95% 0%,rgba(86,212,221,.08),transparent 60%);background-repeat:no-repeat}
+html[data-lang="en"] [data-l="pt"],html[data-lang="pt"] [data-l="en"]{display:none !important}
+a{color:var(--cyan);text-underline-offset:3px}
+a:hover{color:#9be9ef}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:-9999px;top:0;background:var(--yellow);color:#111;padding:.5rem 1rem;z-index:10;font-weight:700}
+.skip:focus{left:.5rem;top:.5rem}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+code,pre,kbd,.mono{font-family:var(--mono)}
+code{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:.08em .38em;font-size:.9em;overflow-wrap:anywhere}
+
+header.top{border-bottom:1px solid var(--line);background:rgba(11,15,20,.9);position:sticky;top:0;z-index:5}
+header.top .wrap{display:flex;align-items:center;gap:14px;min-height:58px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+.brand{font-family:var(--mono);font-weight:700;font-size:1.15rem;color:var(--text);text-decoration:none;margin-right:auto}
+.brand b{color:var(--green)}
+nav.links{display:flex;gap:16px;flex-wrap:wrap;font-size:.95rem}
+nav.links a{color:var(--muted);text-decoration:none}
+nav.links a:hover{color:var(--text);text-decoration:underline}
+.langsw{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.langsw button{font:600 .85rem var(--mono);background:transparent;color:var(--muted);border:0;padding:8px 12px;cursor:pointer;min-height:36px}
+.langsw button[aria-pressed="true"]{background:var(--green);color:#04260f}
+
+.hero{padding:64px 0 36px}
+.hero h1{font-family:var(--mono);font-size:clamp(2.5rem,8vw,4.6rem);line-height:1.05;margin:0 0 10px;letter-spacing:-.02em}
+.hero h1 b{background:linear-gradient(90deg,var(--green),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.ver{display:inline-block;font:600 .9rem var(--mono);color:var(--green);border:1px solid rgba(63,185,80,.5);border-radius:999px;padding:2px 12px;margin-bottom:18px}
+.tag{font-size:clamp(1.15rem,2.6vw,1.45rem);color:var(--text);margin:0 0 8px;max-width:46ch}
+.sub{color:var(--muted);margin:0 0 28px;max-width:62ch}
+
+.term{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.term .bar{display:flex;align-items:center;gap:7px;background:var(--panel2);border-bottom:1px solid var(--line);padding:10px 14px;font:.8rem var(--mono);color:var(--muted)}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block}
+.dot.r{background:#f85149}.dot.y{background:#e3b341}.dot.g{background:#3fb950}
+.term .bar .ttl{margin-left:8px}
+.cmd{display:flex;align-items:stretch;gap:0}
+.cmd pre{flex:1;margin:0;padding:18px 16px;overflow-x:auto;font-size:clamp(.82rem,2.2vw,1.02rem);white-space:pre;color:var(--text)}
+.cmd pre .p{color:var(--green);user-select:none}
+.copy{flex:none;font:700 .9rem var(--sans);background:var(--green);color:#04260f;border:0;border-left:1px solid var(--line);padding:0 20px;cursor:pointer;min-width:104px;min-height:48px}
+.copy:hover{background:#56d364}
+.copy.alt{background:var(--panel2);color:var(--text)}
+.copy.alt:hover{background:#1f2c3a}
+.copy:not(.done) .ok,.copy.done .lbl{display:none}
+.howto{color:var(--muted);font-size:.95rem;margin:12px 2px 0}
+.altbox{margin-top:22px}
+.altbox h2{font-size:1rem;margin:0 0 8px;color:var(--muted);font-weight:600}
+.altbox .cmd pre{font-size:clamp(.74rem,1.9vw,.9rem);padding:14px 16px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+section{padding:44px 0;border-top:1px solid var(--line)}
+section h2{font-size:clamp(1.5rem,3.6vw,2rem);margin:0 0 6px}
+section h2::before{content:"# ";color:var(--green);font-family:var(--mono)}
+.lead{color:var(--muted);margin:0 0 26px;max-width:66ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;list-style:none;padding:0;margin:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 18px 16px}
+.card h3{margin:0 0 6px;font-size:1.05rem}
+.card h3 .ico{font-family:var(--mono);color:var(--green);margin-right:8px}
+.card p{margin:0;color:var(--muted);font-size:.97rem}
+
+.sched{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.day{display:flex;gap:10px;margin:0 0 14px;padding:0;list-style:none}
+.day li{flex:1;text-align:center;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 6px}
+.day .h{display:block;font:700 1.3rem var(--mono);color:var(--cyan)}
+.day .w{display:block;font-size:.85rem;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:.97rem}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:.85rem;text-transform:uppercase;letter-spacing:.04em}
+tr:last-child td{border-bottom:0}
+.full{color:var(--yellow);font-weight:700}
+.incr{color:var(--green);font-weight:700}
+.tblwrap{overflow-x:auto}
+pre.block{margin:0;padding:18px 16px;overflow-x:auto;font-size:.95rem;line-height:1.7}
+pre.block .c{color:#8fa1b3}
+pre.block .x{color:var(--red)}
+pre.block .k{color:var(--cyan)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px;align-items:start}
+.notes{margin:0;padding-left:1.2em;color:var(--muted)}
+.notes li{margin:0 0 10px}
+.notes strong,.notes code{color:var(--text)}
+ol.steps{list-style:none;counter-reset:s;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px}
+ol.steps li{counter-increment:s;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+ol.steps h3{margin:0 0 8px;font-size:1.05rem}
+ol.steps h3::before{content:counter(s);display:inline-grid;place-items:center;width:1.7em;height:1.7em;margin-right:10px;border-radius:50%;background:var(--green);color:#04260f;font:700 .9rem var(--mono)}
+ol.steps pre{margin:0 0 8px;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;font-size:.88rem}
+ol.steps p{margin:0;color:var(--muted);font-size:.95rem}
+.btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:6px}
+.btn{display:inline-block;font-weight:700;text-decoration:none;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:10px;padding:12px 18px}
+.btn:hover{border-color:var(--green);color:var(--text)}
+.btn.main{background:var(--green);color:#04260f;border-color:var(--green)}
+.btn.main:hover{background:#56d364;color:#04260f}
+footer{border-top:1px solid var(--line);padding:28px 0 44px;color:var(--muted);font-size:.93rem}
+footer p{margin:0 0 6px}
+@media (max-width:560px){
+  .cmd{flex-direction:column}
+  .copy{border-left:0;border-top:1px solid var(--line);width:100%}
+  .hero{padding-top:40px}
+  nav.links{order:3;width:100%}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main"><span data-l="en">Skip to content</span><span data-l="pt" lang="pt-BR">Ir para o conteúdo</span></a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><b>fz</b>backups</a>
+    <nav class="links" aria-label="Sections">
+      <a href="#features"><span data-l="en">Features</span><span data-l="pt" lang="pt-BR">Recursos</span></a>
+      <a href="#schedule"><span data-l="en">Schedule</span><span data-l="pt" lang="pt-BR">Agenda</span></a>
+      <a href="#conf"><span data-l="en">The conf</span><span data-l="pt" lang="pt-BR">O conf</span></a>
+      <a href="#start"><span data-l="en">First steps</span><span data-l="pt" lang="pt-BR">Primeiros passos</span></a>
+      <a href="https://github.com/RLuf/fzbackups">GitHub</a>
+    </nav>
+    <div class="langsw" role="group" aria-label="Language / Idioma">
+      <button type="button" id="btn-en" data-set="en" aria-pressed="true" aria-label="English">EN</button>
+      <button type="button" id="btn-pt" data-set="pt" aria-pressed="false" aria-label="Português do Brasil" lang="pt-BR">PT-BR</button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<div class="wrap" id="top">
+
+  <div class="hero">
+    <h1><b>fz</b>backups</h1>
+    <div class="ver"><span data-l="en">version</span><span data-l="pt" lang="pt-BR">versão</span> <span id="versao">1.0.0</span></div>
+    <p class="tag" data-l="en">Smart portable backup for Linux. One file. One command.</p>
+    <p class="tag" data-l="pt" lang="pt-BR">Backup inteligente e portátil para Linux. Um arquivo só. Um comando.</p>
+    <p class="sub" data-l="en">It installs itself, prepares the destination, runs on a schedule, verifies every backup and tells you how it went.</p>
+    <p class="sub" data-l="pt" lang="pt-BR">Ele se instala, prepara o destino, roda na agenda, confere cada backup e avisa como foi.</p>
+
+    <div class="term">
+      <div class="bar" aria-hidden="true"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="ttl">terminal</span></div>
+      <div class="cmd">
+        <pre tabindex="0" aria-label="Install command"><span class="p">$ </span><span id="cmd-short">curl -fsSL https://rluf.github.io/fzbackups/fzbackups.sh | bash</span></pre>
+        <button type="button" class="copy" data-copy="cmd-short">
+          <span class="lbl"><span data-l="en">Copy</span><span data-l="pt" lang="pt-BR">Copiar</span></span>
+          <span class="ok"><span data-l="en">Copied</span><span data-l="pt" lang="pt-BR">Copiado</span></span>
+          <span class="sr"><span data-l="en"> the install command</span><span data-l="pt" lang="pt-BR"> o comando de instalação</span></span>
+        </button>
+      </div>
+    </div>
+    <p class="howto" data-l="en">Open a terminal, paste this line and press Enter. The installer asks who it is for and where to store the backups.</p>
+    <p class="howto" data-l="pt" lang="pt-BR">Abra um terminal, cole esta linha e aperte Enter. O instalador pergunta para quem é e onde guardar os backups.</p>
+
+    <div class="altbox">
+      <h2 data-l="en">Two addresses, the same installer</h2>
+      <h2 data-l="pt" lang="pt-BR">Dois endereços, o mesmo instalador</h2>
+      <div class="term">
+        <div class="cmd">
+          <pre tabindex="0" aria-label="Install command, full address"><span class="p">$ </span><span id="cmd-full">curl -fsSL https://raw.githubusercontent.com/RLuf/fzbackups/main/fzbackups.sh | bash</span></pre>
+          <button type="button" class="copy alt" data-copy="cmd-full">
+            <span class="lbl"><span data-l="en">Copy</span><span data-l="pt" lang="pt-BR">Copiar</span></span>
+            <span class="ok"><span data-l="en">Copied</span><span data-l="pt" lang="pt-BR">Copiado</span></span>
+            <span class="sr"><span data-l="en"> the full address command</span><span data-l="pt" lang="pt-BR"> o comando com o endereço completo</span></span>
+          </button>
+        </div>
+      </div>
+      <p class="howto" data-l="en">Short link (above, GitHub Pages) or full link (straight from the repository). Linux with bash 4 or newer.</p>
+      <p class="howto" data-l="pt" lang="pt-BR">Link curto (acima, GitHub Pages) ou link completo (direto do repositório). Linux com bash 4 ou mais novo.</p>
+    </div>
+    <div id="live" class="sr" role="status" aria-live="polite"></div>
+  </div>
+
+  <section id="features" aria-labelledby="h-features">
+    <h2 id="h-features"><span data-l="en">What it does</span><span data-l="pt" lang="pt-BR">O que ele faz</span></h2>
+    <p class="lead" data-l="en">A single bash script takes care of everything, from installing to restoring.</p>
+    <p class="lead" data-l="pt" lang="pt-BR">Um único script bash cuida de tudo, da instalação à restauração.</p>
+
+    <ul class="grid">
+      <li class="card">
+        <h3><span class="ico" aria-hidden="true">[1]</span><span data-l="en">One file does it all</span><span data-l="pt" lang="pt-BR">Um arquivo faz tudo</span></h3>
+        <p data-l="en">Installs itself, creates the conf, prepares the destination and turns the schedule on. For the whole computer or only for your user.</p>
+        <p data-l="pt" lang="pt-BR">Instala a si mesmo, cria o conf, prepara o destino e liga a agenda. Para o computador todo ou só para o seu usuário.</p>
+      </li>
+      <li class="card">
+        <h3><span class="ico" aria-hidden="true">[&gt;]</span><span data-l="en">Five kinds of destination</span><span data-l="pt" lang="pt-BR">Cinco tipos de destino</span></h3>
+        <p data-l="en">Local folder or external disk, Google Drive, another Linux over SSH, a Windows/Samba share, or a folder you mount yourself. Network destinations are mounted at every boot.</p>
+        <p data-l="pt" lang="pt-BR">Pasta local ou disco externo, Google Drive, outro Linux por SSH, compartilhamento Windows/Samba, ou uma pasta que você mesmo monta. Destino de rede é montado a cada inicialização.</p>
+      </li>
+      <li class="card">
+        <h3><span class="ico" aria-hidden="true">[G]</span><span data-l="en">Google Drive, login once</span><span data-l="pt" lang="pt-BR">Google Drive, login uma vez só</span></h3>
+        <p data-l="en">Authorize in the browser one time and it stays saved. Already use rclone? It reuses the login you have.</p>
+        <p data-l="pt" lang="pt-BR">Autorize no navegador uma vez e fica salvo. Já usa o rclone? Ele reaproveita o login que você tem.</p>
+      </li>
+      <li class="card">
+        <h3><span class="ico" aria-hidden="true">[+]</span><span data-l="en">Full and incremental</span><span data-l="pt" lang="pt-BR">Completo e incremental</span></h3>
+        <p data-l="en">A full backup every month and every week. The other runs store only what changed. One <code>.tar.zst</code> file per backup (GNU tar + zstd).</p>
+        <p data-l="pt" lang="pt-BR">Um completo por mês e um por semana. As outras execuções guardam só o que mudou. Um arquivo <code>.tar.zst</code> por backup (GNU tar + zstd).</p>
+      </li>
+      <li class="card">
+        <h3><span class="ico" aria-hidden="true">[=]</span><span data-l="en">Verified for real</span><span data-l="pt" lang="pt-BR">Conferido de verdade</span></h3>
+        <p data-l="en">Each backup is read back from the destination and compared by sha256 and by number of entries.</p>
+        <p data-l="pt" lang="pt-BR">Cada backup é lido de volta do destino e comparado pelo sha256 e pela contagem de entradas.</p>
+      </li>
+      <li class="card">
+        <h3><span class="ico" aria-hidden="true">[!]</span><span data-l="en">Notice and log</span><span data-l="pt" lang="pt-BR">Aviso e log</span></h3>
+        <p data-l="en">A notice on your terminal at the end of each backup. Everything goes to <code>/var/log/fzbackups.log</code> and to the journal: <code>journalctl -t fzbackups</code>.</p>
+        <p data-l="pt" lang="pt-BR">Um aviso no seu terminal no fim de cada backup. Tudo vai para <code>/var/log/fzbackups.log</code> e para o journal: <code>journalctl -t fzbackups</code>.</p>
+      </li>
+      <li class="card">
+        <h3><span class="ico" aria-hidden="true">[#]</span><span data-l="en">Never deletes by itself</span><span data-l="pt" lang="pt-BR">Nunca apaga sozinho</span></h3>
+        <p data-l="en">Old backups leave only when you run <code>fzbackups prune</code>. It shows the list and asks before deleting.</p>
+        <p data-l="pt" lang="pt-BR">Backup antigo só sai quando você roda <code>fzbackups prune</code>. Ele mostra a lista e pergunta antes de apagar.</p>
+      </li>
+      <li class="card">
+        <h3><span class="ico" aria-hidden="true">[^]</span><span data-l="en">Careful updates</span><span data-l="pt" lang="pt-BR">Atualização com cuidado</span></h3>
+        <p data-l="en">Looks for a new version, asks permission, checks the sha256, runs the new version's self-test, replaces and shows the changelog.</p>
+        <p data-l="pt" lang="pt-BR">Procura versão nova, pede permissão, confere o sha256, roda o autoteste da versão nova, troca e mostra o changelog.</p>
+      </li>
+      <li class="card">
+        <h3><span class="ico" aria-hidden="true">[?]</span><span data-l="en">Tests itself</span><span data-l="pt" lang="pt-BR">Testa a si mesmo</span></h3>
+        <p data-l="en"><code>fzbackups test</code> runs 19 checks with real backups and real restores in a temporary folder.</p>
+        <p data-l="pt" lang="pt-BR"><code>fzbackups test</code> roda 19 verificações com backups e restaurações de verdade numa pasta temporária.</p>
+      </li>
+      <li class="card">
+        <h3><span class="ico" aria-hidden="true">[~]</span><span data-l="en">Safe restore</span><span data-l="pt" lang="pt-BR">Restauração segura</span></h3>
+        <p data-l="en">Always into an empty folder, so nothing is overwritten. By ID, by date, whole or only the paths you choose.</p>
+        <p data-l="pt" lang="pt-BR">Sempre numa pasta vazia, então nada é sobrescrito. Pelo ID, pela data, inteiro ou só os caminhos que você escolher.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section id="schedule" aria-labelledby="h-schedule">
+    <h2 id="h-schedule"><span data-l="en">How the schedule works</span><span data-l="pt" lang="pt-BR">Como funciona a agenda</span></h2>
+    <p class="lead" data-l="en">Three runs a day. fzbackups looks at the calendar and decides which kind of backup to make.</p>
+    <p class="lead" data-l="pt" lang="pt-BR">Três execuções por dia. O fzbackups olha o calendário e decide que tipo de backup fazer.</p>
+
+    <div class="sched">
+      <div>
+        <ul class="day" aria-label="07:00, 12:00, 19:00">
+          <li><span class="h">07:00</span><span class="w"><span data-l="en">morning</span><span data-l="pt" lang="pt-BR">manhã</span></span></li>
+          <li><span class="h">12:00</span><span class="w"><span data-l="en">midday</span><span data-l="pt" lang="pt-BR">meio-dia</span></span></li>
+          <li><span class="h">19:00</span><span class="w"><span data-l="en">evening</span><span data-l="pt" lang="pt-BR">noite</span></span></li>
+        </ul>
+        <ul class="notes" data-l="en">
+          <li>The very first backup is always a full one.</li>
+          <li>If the computer was off at a scheduled time, the backup runs when it is back on.</li>
+          <li>Times and days are settings in the conf. After changing them: <code>fzbackups schedule</code>.</li>
+        </ul>
+        <ul class="notes" data-l="pt" lang="pt-BR">
+          <li>O primeiro backup de todos é sempre completo.</li>
+          <li>Se o computador estava desligado na hora marcada, o backup roda quando ele volta.</li>
+          <li>Horários e dias são ajustes do conf. Depois de mudar: <code>fzbackups schedule</code>.</li>
+        </ul>
+      </div>
+      <div class="term tblwrap">
+        <table data-l="en">
+          <thead><tr><th scope="col">When</th><th scope="col">What runs</th></tr></thead>
+          <tbody>
+            <tr><td>Day 15 at 19:00</td><td><span class="full">Monthly full</span></td></tr>
+            <tr><td>Every Friday at 19:00</td><td><span class="full">Weekly full</span></td></tr>
+            <tr><td>Every other run</td><td><span class="incr">Incremental</span>: only what changed since the previous backup</td></tr>
+          </tbody>
+        </table>
+        <table data-l="pt" lang="pt-BR">
+          <thead><tr><th scope="col">Quando</th><th scope="col">O que roda</th></tr></thead>
+          <tbody>
+            <tr><td>Dia 15 às 19:00</td><td><span class="full">Completo mensal</span></td></tr>
+            <tr><td>Toda sexta às 19:00</td><td><span class="full">Completo semanal</span></td></tr>
+            <tr><td>Nas outras vezes</td><td><span class="incr">Incremental</span>: só o que mudou desde o backup anterior</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="conf" aria-labelledby="h-conf">
+    <h2 id="h-conf"><span data-l="en">The conf</span><span data-l="pt" lang="pt-BR">O conf</span></h2>
+    <p class="lead" data-l="en">A plain text file. One line for each folder or file you want in the backup.</p>
+    <p class="lead" data-l="pt" lang="pt-BR">Um arquivo de texto simples. Uma linha para cada pasta ou arquivo que você quer no backup.</p>
+
+    <div class="two">
+      <div class="term">
+        <div class="bar" aria-hidden="true"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="ttl">/etc/fzbackups.conf</span></div>
+<pre class="block" tabindex="0" data-l="en" aria-label="Conf example"><span class="c"># every folder inside /home</span>
+/home/*
+<span class="c"># a leading minus keeps it out</span>
+<span class="x">-/home/rluft</span>
+<span class="c"># a whole folder</span>
+/etc</pre>
+<pre class="block" tabindex="0" data-l="pt" lang="pt-BR" aria-label="Exemplo do conf"><span class="c"># cada pasta dentro de /home</span>
+/home/*
+<span class="c"># o sinal de menos deixa de fora</span>
+<span class="x">-/home/rluft</span>
+<span class="c"># uma pasta inteira</span>
+/etc</pre>
+      </div>
+      <div>
+        <ul class="notes" data-l="en">
+          <li>A folder goes in whole, with everything inside.</li>
+          <li>The <code>*</code> works: <code>/home/*</code> takes each folder of <code>/home</code>.</li>
+          <li>A line starting with <code>-</code> stays out: <code>-/home/rluft</code>.</li>
+          <li>A folder holding a file named <code>.fzbackup.ignore</code> is skipped.</li>
+          <li>Whole computer: <code>/etc/fzbackups.conf</code>. Only your user: <code>~/.fzbackups.conf</code>.</li>
+        </ul>
+        <ul class="notes" data-l="pt" lang="pt-BR">
+          <li>Pasta entra inteira, com tudo o que tem dentro.</li>
+          <li>O <code>*</code> vale: <code>/home/*</code> pega cada pasta de <code>/home</code>.</li>
+          <li>Linha começando com <code>-</code> fica fora: <code>-/home/rluft</code>.</li>
+          <li>Pasta com um arquivo chamado <code>.fzbackup.ignore</code> é pulada.</li>
+          <li>Computador todo: <code>/etc/fzbackups.conf</code>. Só o seu usuário: <code>~/.fzbackups.conf</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="start" aria-labelledby="h-start">
+    <h2 id="h-start"><span data-l="en">The first 5 minutes</span><span data-l="pt" lang="pt-BR">Os primeiros 5 minutos</span></h2>
+    <p class="lead" data-l="en">Installed for the whole computer? Type <code>sudo</code> before each command. Installed only for your user? Type them as they are.</p>
+    <p class="lead" data-l="pt" lang="pt-BR">Instalou para o computador todo? Escreva <code>sudo</code> antes de cada comando. Instalou só para o seu usuário? Escreva como está.</p>
+
+    <ol class="steps">
+      <li>
+        <h3><span data-l="en">Install</span><span data-l="pt" lang="pt-BR">Instalar</span></h3>
+        <pre tabindex="0">curl -fsSL https://rluf.github.io/fzbackups/fzbackups.sh | bash</pre>
+        <p data-l="en">Answer two questions: who it is for, and where to store.</p>
+        <p data-l="pt" lang="pt-BR">Responda duas perguntas: para quem é, e onde guardar.</p>
+      </li>
+      <li>
+        <h3><span data-l="en">Edit the conf</span><span data-l="pt" lang="pt-BR">Editar o conf</span></h3>
+        <pre tabindex="0">sudo nano /etc/fzbackups.conf</pre>
+        <p data-l="en">At the end of the file, write one line per folder. Save with Ctrl+O, leave with Ctrl+X.</p>
+        <p data-l="pt" lang="pt-BR">No fim do arquivo, escreva uma linha por pasta. Salve com Ctrl+O, saia com Ctrl+X.</p>
+      </li>
+      <li>
+        <h3><span data-l="en">Choose the destination</span><span data-l="pt" lang="pt-BR">Escolher o destino</span></h3>
+        <pre tabindex="0">sudo fzbackups dest</pre>
+        <p data-l="en">Pick a number. It ends with a real write-and-read test.</p>
+        <p data-l="pt" lang="pt-BR">Escolha um número. Termina com um teste real de gravação e leitura.</p>
+      </li>
+      <li>
+        <h3><span data-l="en">Run</span><span data-l="pt" lang="pt-BR">Rodar</span></h3>
+        <pre tabindex="0">sudo fzbackups run</pre>
+        <p data-l="en">The first backup, now. After that it runs by itself.</p>
+        <p data-l="pt" lang="pt-BR">O primeiro backup, agora. Depois ele roda sozinho.</p>
+      </li>
+      <li>
+        <h3><span data-l="en">See</span><span data-l="pt" lang="pt-BR">Ver</span></h3>
+        <pre tabindex="0">sudo fzbackups list</pre>
+        <p data-l="en">One line per backup: ID, type, size and end time.</p>
+        <p data-l="pt" lang="pt-BR">Uma linha por backup: ID, tipo, tamanho e hora do fim.</p>
+      </li>
+      <li>
+        <h3><span data-l="en">Restore</span><span data-l="pt" lang="pt-BR">Restaurar</span></h3>
+        <pre tabindex="0">sudo fzbackups restore</pre>
+        <p data-l="en">Into a new empty folder. Your current files stay untouched.</p>
+        <p data-l="pt" lang="pt-BR">Numa pasta nova e vazia. Os seus arquivos atuais ficam como estão.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section id="more" aria-labelledby="h-more">
+    <h2 id="h-more"><span data-l="en">Guide and code</span><span data-l="pt" lang="pt-BR">Guia e código</span></h2>
+    <p class="lead" data-l="en">The README has the complete guide: every destination, restore, prune, commands and files.</p>
+    <p class="lead" data-l="pt" lang="pt-BR">O README tem o guia completo: cada destino, restauração, prune, comandos e arquivos.</p>
+    <div class="btns" data-l="en">
+      <a class="btn main" href="https://github.com/RLuf/fzbackups#readme">Read the README</a>
+      <a class="btn" href="https://github.com/RLuf/fzbackups">GitHub</a>
+      <a class="btn" href="https://github.com/RLuf/fzbackups/blob/main/CHANGELOG.md">CHANGELOG</a>
+      <a class="btn" href="https://github.com/RLuf/fzbackups/releases">Releases</a>
+    </div>
+    <div class="btns" data-l="pt" lang="pt-BR">
+      <a class="btn main" href="https://github.com/RLuf/fzbackups/blob/main/README.pt-BR.md">Ler o README</a>
+      <a class="btn" href="https://github.com/RLuf/fzbackups">GitHub</a>
+      <a class="btn" href="https://github.com/RLuf/fzbackups/blob/main/CHANGELOG.pt-BR.md">CHANGELOG</a>
+      <a class="btn" href="https://github.com/RLuf/fzbackups/releases">Releases</a>
+    </div>
+  </section>
+
+</div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p data-l="en">fzbackups, by Roger Luft. License <a href="https://github.com/RLuf/fzbackups/blob/main/LICENSE">CC BY 4.0</a>.</p>
+    <p data-l="pt" lang="pt-BR">fzbackups, por Roger Luft. Licença <a href="https://github.com/RLuf/fzbackups/blob/main/LICENSE">CC BY 4.0</a>.</p>
+    <p><a href="https://github.com/RLuf/fzbackups">github.com/RLuf/fzbackups</a></p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var titles = {
+    en: 'fzbackups: smart portable backup for Linux',
+    pt: 'fzbackups: backup inteligente e portátil para Linux'
+  };
+  var copied = { en: 'Command copied', pt: 'Comando copiado' };
+
+  function setLang(l, save) {
+    if (l !== 'pt') { l = 'en'; }
+    root.setAttribute('data-lang', l);
+    root.setAttribute('lang', l === 'pt' ? 'pt-BR' : 'en');
+    document.title = titles[l];
+    document.getElementById('btn-en').setAttribute('aria-pressed', String(l === 'en'));
+    document.getElementById('btn-pt').setAttribute('aria-pressed', String(l === 'pt'));
+    if (save) { try { localStorage.setItem('fzb-lang', l); } catch (e) {} }
+  }
+
+  var saved = null;
+  try { saved = localStorage.getItem('fzb-lang'); } catch (e) {}
+  var nav = (navigator.language || navigator.userLanguage || 'en').toLowerCase();
+  setLang(saved || (nav.indexOf('pt') === 0 ? 'pt' : 'en'), false);
+
+  var sw = document.querySelectorAll('.langsw button');
+  for (var i = 0; i < sw.length; i++) {
+    sw[i].addEventListener('click', function () { setLang(this.getAttribute('data-set'), true); });
+  }
+
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function done(btn) {
+    btn.classList.add('done');
+    document.getElementById('live').textContent = copied[root.getAttribute('data-lang')] || copied.en;
+    setTimeout(function () {
+      btn.classList.remove('done');
+      document.getElementById('live').textContent = '';
+    }, 2000);
+  }
+
+  var cp = document.querySelectorAll('button[data-copy]');
+  for (var j = 0; j < cp.length; j++) {
+    cp[j].addEventListener('click', function () {
+      var btn = this;
+      var text = document.getElementById(btn.getAttribute('data-copy')).textContent.trim();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { done(btn); }, function () {
+          if (fallbackCopy(text)) { done(btn); }
+        });
+      } else if (fallbackCopy(text)) {
+        done(btn);
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>

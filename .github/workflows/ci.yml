@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -S warning fzbackups.sh tools/bump.sh
+      - name: bash -n
+        run: bash -n fzbackups.sh
+
+  bats:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install bats and zstd
+        run: sudo apt-get update && sudo apt-get install -y bats zstd
+      - name: bats (install, backup, restore, update)
+        run: bats tests/fzbackups.bats
+
+  selftest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ubuntu:24.04
+            setup: apt-get update && apt-get install -y tar zstd curl util-linux diffutils
+          - image: debian:12
+            setup: apt-get update && apt-get install -y tar zstd curl util-linux diffutils
+          - image: fedora:41
+            setup: dnf install -y tar zstd curl util-linux diffutils gawk
+          - image: archlinux:latest
+            setup: pacman -Sy --noconfirm tar zstd curl util-linux diffutils gawk
+          - image: alpine:3.20
+            setup: apk add bash tar zstd curl util-linux coreutils diffutils gawk
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: ${{ matrix.setup }}
+      - name: Self-test (real backups and restores)
+        run: bash fzbackups.sh test
