@@ -3,6 +3,13 @@
 Every change to fzbackups, newest first.
 Português: [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)
 
+## [1.0.7] - 2026-12-05
+
+- Google Drive: a login that uses a service account, or any login that already has a credential, is always kept when `fzbackups dest` runs again. Only a browser login abandoned half-way is redone.
+- On a machine without systemd, the destination mount made by fzbackups itself no longer holds the backup lock: the following backups run normally.
+- Google Drive: the temporary copy is also deleted when the upload is interrupted with Ctrl-\\.
+- The cleanup of leftovers from interrupted runs only removes what is more than one hour old.
+
 ## [1.0.6] - 2026-12-05
 
 - Google Drive: if a backup is interrupted during the upload (Ctrl-C, shutdown, service stop), the temporary copy is deleted right away. Anything left by an interrupted run is cleaned at the start of the next run.

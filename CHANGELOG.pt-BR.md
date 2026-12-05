@@ -3,6 +3,13 @@
 Todas as mudanças do fzbackups, da mais nova para a mais antiga.
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## [1.0.7] - 2026-12-05
+
+- Google Drive: um login que usa conta de serviço, ou qualquer login que já tem credencial, é sempre preservado ao rodar `fzbackups dest` de novo. Só o login do navegador abandonado no meio é refeito.
+- Em máquina sem systemd, a montagem do destino feita pelo próprio fzbackups não segura mais a trava do backup: os backups seguintes rodam normalmente.
+- Google Drive: a cópia temporária também é apagada quando o envio é interrompido com Ctrl-\\.
+- A limpeza de sobras de execuções interrompidas só remove o que tem mais de uma hora.
+
 ## [1.0.6] - 2026-12-05
 
 - Google Drive: se o backup é interrompido durante o envio (Ctrl-C, desligamento, parada do serviço), a cópia temporária é apagada na hora. O que tiver ficado de uma execução interrompida é limpo no começo da execução seguinte.

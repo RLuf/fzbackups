@@ -2,12 +2,13 @@
 
 Backup inteligente e portátil para Linux, num único script bash. Autor: Roger Luft. Licença CC BY 4.0.
 
-Versão atual: 1.0.6 (2026-12-05)
+Versão atual: 1.0.7 (2026-12-05)
 
 ## Versões
 
 | Versão | Data | Resumo |
 |---|---|---|
+| 1.0.7 | 2026-12-05 | Google Drive: um login que usa conta de serviço, ou qualquer login que já tem credencial, é sempre preservado ao rodar `fzbackups dest` de novo. Só o login do navegador abandonado no meio é refeito. |
 | 1.0.6 | 2026-12-05 | Google Drive: se o backup é interrompido durante o envio (Ctrl-C, desligamento, parada do serviço), a cópia temporária é apagada na hora. O que tiver ficado de uma execução interrompida é limpo no começo da execução seguinte. |
 | 1.0.5 | 2026-12-05 | Conferência depois de gravar: a leitura de volta passa a funcionar em qualquer sistema de arquivos. Antes, em discos que aceitam abrir o arquivo em modo direto mas recusam a leitura, o backup era gravado certo e acusado como falho. |
 | 1.0.4 | 2026-12-05 | Google Drive: o login novo não mostra mais na tela os dados do login que acabou de ser salvo. Aparecem só o aviso e o endereço para autorizar no navegador. |

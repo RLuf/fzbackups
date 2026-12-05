@@ -9,7 +9,7 @@
 # The whole script is wrapped in functions and only the last line runs it, so
 # a download cut in the middle of `curl ... | bash` never executes half a file.
 
-FZB_VERSION="1.0.6"
+FZB_VERSION="1.0.7"
 FZB_REPO="RLuf/fzbackups"
 FZB_URL="${FZB_URL:-https://rluf.github.io/fzbackups}"
 FZB_RAW="https://raw.githubusercontent.com/${FZB_REPO}/main"
@@ -345,8 +345,7 @@ d_put() {
         mkdir -p "$STATE/tmp"
         (   # subshell: its traps remove the temporary file when the upload is interrupted
             sp="$(mktemp "$STATE/tmp/envio.XXXXXX")" || exit 1
-            # shellcheck disable=SC2064
-            trap "rm -f '$sp'" EXIT; trap 'exit 130' INT TERM HUP
+            trap 'rm -f "$sp"' EXIT; trap 'exit 130' INT TERM HUP QUIT
             if ! cat >"$sp"; then echo "fzbackups: $(M "sem espaço em $STATE/tmp para preparar o envio" "no space in $STATE/tmp to prepare the upload")" >&2; exit 1; fi
             RCLONE copyto --drive-upload-cutoff 1000G "$sp" "$(dest_base)/$1"
         )
@@ -460,9 +459,10 @@ do_mount() {
         # No systemd: mount by hand, in the background.
         local cmd; cmd="$(mount_cmd_fg)"
         case "${CFG[DESTINO_TIPO]}" in
-            gdrive) eval "$cmd --daemon" ;;
-            sshfs)  cmd="${cmd/ -f / }"; eval "$cmd" ;;
-            cifs)   eval "$cmd" ;;
+            # 9>&-: the mount stays running and must not inherit the backup lock.
+            gdrive) eval "$cmd --daemon" 9>&- ;;
+            sshfs)  cmd="${cmd/ -f / }"; eval "$cmd" 9>&- ;;
+            cifs)   eval "$cmd" 9>&- ;;
         esac
     fi
     local i
@@ -641,8 +641,9 @@ do_backup() { # do_backup auto|mensal|semanal|manual|incr
     exec 9>"$STATE/lock"
     flock -n 9 || { warn "$(M 'Já há um fzbackups rodando; este não vai rodar.' 'Another fzbackups is running; this one will not run.')"; return 75; }
     date +%s >"$STATE/lock.desde"
-    # Leftovers of a run that was killed: nothing else can be using them while we hold the lock.
-    find "$STATE/tmp" -mindepth 1 -maxdepth 1 \( -name 'envio.*' -o -name 'run.*' \) -mmin +5 -exec rm -rf {} + 2>/dev/null
+    # Leftovers of a run that was killed. Backups hold the lock, so only the few-byte write test of
+    # "fzbackups dest" can be using this folder now: an hour of age keeps it safe.
+    find "$STATE/tmp" -mindepth 1 -maxdepth 1 \( -name 'envio.*' -o -name 'run.*' \) -mmin +60 -exec rm -rf {} + 2>/dev/null
     dest_ready || return 1
     local lo
     while IFS=$'\t' read -r _ lo; do [[ "$lo" == "$(prefix)"*.parcial ]] && d_rm "$lo"; done < <(d_ls)
@@ -1031,8 +1032,15 @@ setup_gdrive() { # args: folder reuse(file:remote|"") tokenfile client-id client
     need_cmd rclone rclone || return 1
     has fusermount3 || has fusermount || pkg_install fuse3 >/dev/null 2>&1 || pkg_install fuse >/dev/null 2>&1
     mkdir -p "$SEC"; chmod 700 "$SEC"
-    # A login abandoned half-way leaves the section with no token: drop it so the login runs again.
-    if [[ -f "$rc" ]] && grep -q '^\[fzbackups\]' "$rc" && ! awk '/^\[fzbackups\]/{s=1;next} /^\[/{s=0} s && /^token[[:space:]]*=[[:space:]]*[^[:space:]]/{f=1} END{exit !f}' "$rc"; then
+    # A browser login abandoned half-way leaves a Google Drive section with no credential at all:
+    # drop it so the login runs again. Any section that carries a credential is left alone.
+    if [[ -f "$rc" ]] && awk '
+            { sub(/\r$/, "") }
+            /^\[fzbackups\]/ { s=1; next }  /^\[/ { s=0 }
+            s && /^[ \t]*type[ \t]*=[ \t]*drive[ \t]*$/ { d=1 }
+            s && /^[ \t]*(token|service_account_file|service_account_credentials)[ \t]*=[ \t]*[^ \t]/ { c=1 }
+            s && /^[ \t]*env_auth[ \t]*=[ \t]*true/ { c=1 }
+            END { exit !(d && !c) }' "$rc"; then
         awk '/^\[fzbackups\]/{s=1;next} /^\[/{s=0} !s' "$rc" >"$rc.new" && mv -f "$rc.new" "$rc"
     fi
     if [[ -z "$reuse" && -z "$tokenfile" ]] && ! grep -q '^\[fzbackups\]' "$rc" 2>/dev/null; then
