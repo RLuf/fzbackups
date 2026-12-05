@@ -3,6 +3,11 @@
 Every change to fzbackups, newest first.
 Português: [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)
 
+## [1.0.5] - 2026-12-05
+
+- Check after writing: reading the backup back now works on any filesystem. Before, on disks that accept opening the file in direct mode but refuse the read, the backup was written correctly and reported as failed.
+- When reading back fails, the reason given by the system is recorded in the log.
+
 ## [1.0.4] - 2026-12-05
 
 - Google Drive: a new login no longer shows on screen the login data that was just saved. Only the notice and the address to authorize in the browser appear.

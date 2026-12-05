@@ -3,6 +3,11 @@
 Todas as mudanças do fzbackups, da mais nova para a mais antiga.
 English: [CHANGELOG.md](CHANGELOG.md)
 
+## [1.0.5] - 2026-12-05
+
+- Conferência depois de gravar: a leitura de volta passa a funcionar em qualquer sistema de arquivos. Antes, em discos que aceitam abrir o arquivo em modo direto mas recusam a leitura, o backup era gravado certo e acusado como falho.
+- Quando a leitura de volta falha, o motivo dado pelo sistema fica registrado no log.
+
 ## [1.0.4] - 2026-12-05
 
 - Google Drive: o login novo não mostra mais na tela os dados do login que acabou de ser salvo. Aparecem só o aviso e o endereço para autorizar no navegador.

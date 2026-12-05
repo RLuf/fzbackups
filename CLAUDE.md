@@ -2,12 +2,13 @@
 
 Backup inteligente e portátil para Linux, num único script bash. Autor: Roger Luft. Licença CC BY 4.0.
 
-Versão atual: 1.0.4 (2026-12-05)
+Versão atual: 1.0.5 (2026-12-05)
 
 ## Versões
 
 | Versão | Data | Resumo |
 |---|---|---|
+| 1.0.5 | 2026-12-05 | Conferência depois de gravar: a leitura de volta passa a funcionar em qualquer sistema de arquivos. Antes, em discos que aceitam abrir o arquivo em modo direto mas recusam a leitura, o backup era gravado certo e acusado como falho. |
 | 1.0.4 | 2026-12-05 | Google Drive: o login novo não mostra mais na tela os dados do login que acabou de ser salvo. Aparecem só o aviso e o endereço para autorizar no navegador. |
 | 1.0.3 | 2026-12-05 | Google Drive: cada backup agora sobe como um arquivo inteiro num pedido só, a partir de uma cópia temporária local, em vez de um fluxo em blocos. Medido num backup real de 1,3 GB: gravado, lido de volta e conferido por sha256. |
 | 1.0.2 | 2026-12-05 | Google Drive: backups grandes sobem em blocos de 128 MB e cada pedido é repetido até 40 vezes, para um backup de vários gigabytes passar quando o Google responde "cota excedida". |

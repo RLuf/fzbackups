@@ -9,7 +9,7 @@
 # The whole script is wrapped in functions and only the last line runs it, so
 # a download cut in the middle of `curl ... | bash` never executes half a file.
 
-FZB_VERSION="1.0.4"
+FZB_VERSION="1.0.5"
 FZB_REPO="RLuf/fzbackups"
 FZB_URL="${FZB_URL:-https://rluf.github.io/fzbackups}"
 FZB_RAW="https://raw.githubusercontent.com/${FZB_REPO}/main"
@@ -351,10 +351,14 @@ d_put() {
     else cat >"$(dest_base)/$1"; fi
 }
 d_cat()   { if [[ "$(dest_backend)" == rclone ]]; then RCLONE cat "$(dest_base)/$1"; else cat "$(dest_base)/$1"; fi; }
-d_cat_direct() { # bypass the page cache when the filesystem allows it
+d_cat_direct() { # read back from the destination itself, not from memory
     if [[ "$(dest_backend)" == rclone ]]; then RCLONE cat "$(dest_base)/$1"
-    elif dd if="$(dest_base)/$1" iflag=direct bs=1M count=0 status=none 2>/dev/null; then dd if="$(dest_base)/$1" iflag=direct bs=1M status=none
-    else cat "$(dest_base)/$1"; fi
+    else
+        # Ask the kernel to drop its cached copy of this file, then read it normally.
+        # (Opening with O_DIRECT works on filesystems that then refuse the read.)
+        dd if="$(dest_base)/$1" iflag=nocache count=0 status=none 2>/dev/null
+        cat "$(dest_base)/$1"
+    fi
 }
 d_mv()    { if [[ "$(dest_backend)" == rclone ]]; then RCLONE moveto "$(dest_base)/$1" "$(dest_base)/$2"; else mv -f "$(dest_base)/$1" "$(dest_base)/$2"; fi; }
 d_rm()    { if [[ "$(dest_backend)" == rclone ]]; then RCLONE deletefile "$(dest_base)/$1" 2>/dev/null; else rm -f "$(dest_base)/$1"; fi; }
@@ -717,13 +721,14 @@ do_backup() { # do_backup auto|mensal|semanal|manual|incr
     else
         mkfifo "$work/hash2"
         sha256sum <"$work/hash2" >"$work/sha2" & hp=$!
-        d_cat_direct "$name" 2>/dev/null | tee "$work/hash2" | "${DECOMP[@]}" 2>/dev/null | tar --list --file=- 2>/dev/null | wc -l >"$work/entries2"
+        d_cat_direct "$name" 2>"$work/read.err" | tee "$work/hash2" | "${DECOMP[@]}" 2>/dev/null | tar --list --file=- 2>/dev/null | wc -l >"$work/entries2"
         st=("${PIPESTATUS[@]}"); wait "$hp" 2>/dev/null
         local sha2 entries2
         sha2="$(cut -d' ' -f1 "$work/sha2")"; entries2="$(cat "$work/entries2")"
         if [[ "$sha" != "$sha2" || ${st[0]} -ne 0 || ${st[2]} -ne 0 || ${st[3]} -ne 0 || "$entries" != "$entries2" ]]; then
             err "$(M "Conferência falhou: o que está no destino não bate com o que foi gravado (sha $sha x $sha2, entradas $entries x $entries2)." "Verification failed: the destination does not match what was written (sha $sha vs $sha2, entries $entries vs $entries2).")"
             log ERRO "  $(M 'leitura' 'read')=${st[0]} tee=${st[1]} $(M 'descompressor' 'decompressor')=${st[2]} tar=${st[3]}"
+            head -3 "$work/read.err" 2>/dev/null | while IFS= read -r l; do [[ -n "$l" ]] && log ERRO "  $l"; done
             d_mv "$name" "$name.falhou" 2>/dev/null; return 1
         fi
     fi
